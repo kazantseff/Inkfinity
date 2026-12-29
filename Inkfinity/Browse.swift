@@ -110,7 +110,7 @@ private struct DownloadAllButton: View {
                     let provider = source?.name ?? "MangaDex"
                     let info = library.text("Keep Inkfinity open. Large titles can use a lot of data and storage.")
                     let notice = source?.adapter == "poisk" ? "\n\n" + library.text("Continue only if MangaPoisk has authorized you to download automatically.") : ""
-                    Text("\(provider) Â· \(library.text("Chapters")): \(pending.count)\n\n\(info)\(notice)")
+                    Text("\(provider) · \(library.text("Chapters")): \(pending.count)\n\n\(info)\(notice)")
                 }
             }
         }
@@ -228,7 +228,7 @@ struct TitleView: View {
                         Spacer()
                         Button(library.text(reversed ? "Newest first" : "Oldest first")) { reversed.toggle() }.font(.subheadline)
                     }
-                    if loading { ProgressView("Checking available chaptersâ€¦").frame(maxWidth: .infinity) }
+                    if loading { ProgressView("Checking available chapters…").frame(maxWidth: .infinity) }
                     if let error {
                         Text(library.text(error)).foregroundStyle(.secondary)
                         Button("Retry") { revision += 1 }
@@ -292,7 +292,7 @@ struct TitleView: View {
                 HStack {
                     VStack(alignment: .leading, spacing: 5) {
                         Text(c.label(library.data.language)).bold().foregroundStyle(active ? Ink.ice : .white)
-                        Text([c.title,library.text(c.credit)].filter { !$0.isEmpty }.joined(separator: " Â· "))
+                        Text([c.title,library.text(c.credit)].filter { !$0.isEmpty }.joined(separator: " · "))
                             .font(.footnote).foregroundStyle(.secondary)
                     }
                     Spacer()

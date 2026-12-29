@@ -47,9 +47,9 @@ struct Chapter: Codable, Identifiable, Hashable {
 
     func label(_ language: String) -> String {
         let ru = language == "ru"
-        let prefix = volume.map { (ru ? "Ð¢Ð¾Ð¼ " : "Vol. ") + $0 + "  Â·  " } ?? ""
-        if number == "One-shot" { return prefix + (ru ? "Ð’Ð°Ð½ÑˆÐ¾Ñ‚" : number) }
-        return prefix + (ru ? "Ð“Ð»Ð°Ð²Ð° " : "Chapter ") + number
+        let prefix = volume.map { (ru ? "Том " : "Vol. ") + $0 + "  ·  " } ?? ""
+        if number == "One-shot" { return prefix + (ru ? "Ваншот" : number) }
+        return prefix + (ru ? "Глава " : "Chapter ") + number
     }
 
     static func neighbor(in chapters: [Chapter], index: Int, step: Int) -> Int? {
