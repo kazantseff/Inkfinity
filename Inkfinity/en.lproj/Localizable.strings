@@ -18,7 +18,6 @@
 "Manhwa" = "Manhwa";
 "Type" = "Type";
 "Read from a link" = "Read from a link";
-"Paste a public MangaBuff or MangaPoisk title or chapter URL in Search. Other sites open in your browser." = "Paste a public MangaBuff or MangaPoisk title or chapter URL in Search. Other sites open in your browser.";
 "Find a title or paste a link" = "Find a title or paste a link";
 "Show less" = "Show less";
 "Show more" = "Show more";
@@ -67,7 +66,6 @@
 "Refresh models" = "Refresh models";
 "Sign out" = "Sign out";
 "Sign in from Picks to choose a model." = "Sign in from Picks to choose a model.";
-"Requests use your ChatGPT allowance or credits. Suggestions may be inaccurate. Suggested titles are checked on MangaDex." = "Requests use your ChatGPT allowance or credits. Suggestions may be inaccurate. Suggested titles are checked on MangaDex.";
 "Manage usage" = "Manage usage";
 "Continue with ChatGPT" = "Continue with ChatGPT";
 "Use another account" = "Use another account";
@@ -104,7 +102,6 @@
 "Signing out…" = "Signing out…";
 "Checking models…" = "Checking models…";
 "Asking ChatGPT…" = "Asking ChatGPT…";
-"Checking chapters on MangaDex…" = "Checking chapters on MangaDex…";
 "Unexpected response format. Your previous results are unchanged." = "Unexpected response format. Your previous results are unchanged.";
 "Connection failed. Please try again." = "Connection failed. Please try again.";
 "Your selected model is unavailable. Refresh or choose another model." = "Your selected model is unavailable. Refresh or choose another model.";
@@ -164,3 +161,8 @@
 "No titles found" = "No titles found";
 "Load more" = "Load more";
 "Narrow your filters to see more titles." = "Narrow your filters to see more titles.";
+"Checking available chapters…" = "Checking available chapters…";
+"Couldn’t verify a free edition. Try again later." = "Couldn’t verify a free edition. Try again later.";
+"Paste a public MangaBuff, MangaPoisk or MangaRead title or chapter URL in Search." = "Paste a public MangaBuff, MangaPoisk or MangaRead title or chapter URL in Search.";
+"Requests use your ChatGPT allowance or credits. Suggested titles are checked on MangaDex and, when needed, free chapter providers." = "Requests use your ChatGPT allowance or credits. Suggested titles are checked on MangaDex and, when needed, free chapter providers.";
+"English" = "English";

@@ -113,7 +113,7 @@ struct PicksView: View {
 
     private var usage: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Requests use your ChatGPT allowance or credits. Suggestions may be inaccurate. Suggested titles are checked on MangaDex.")
+            Text("Requests use your ChatGPT allowance or credits. Suggested titles are checked on MangaDex and, when needed, free chapter providers.")
                 .font(.footnote).foregroundStyle(.secondary)
             Link("Manage usage", destination: URL(string: "https://chatgpt.com/settings/usage")!)
         }

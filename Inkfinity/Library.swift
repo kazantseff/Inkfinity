@@ -16,6 +16,11 @@ struct Series: Codable, Identifiable, Hashable {
     // Only the retired bundle stored page filenames on a series.
     var pages: [String]?
     var link: String?
+    var alternativeNames: [String]?
+
+    var catalogNames: [String] {
+        ([title, alias] + (alternativeNames ?? [])).filter { !$0.isEmpty }
+    }
 
     func displayName(_ language: String) -> String {
         language == "ru" && !alias.isEmpty ? alias : title

@@ -3,9 +3,10 @@ import ImageIO
 
 enum Catalog {
     enum Failure: LocalizedError {
-        case invalid, unavailable, busy
+        case invalid, unavailable, busy, providers
         var errorDescription: String? {
             switch self {
+            case .providers: "Couldn’t verify a free edition. Try again later."
             case .busy: "MangaDex is busy. Please retry in a minute."
             case .invalid: "This edition has no readable pages."
             case .unavailable: "MangaDex could not be reached. Check the connection and retry."
@@ -80,10 +81,12 @@ enum Catalog {
     }
 
     static func search(_ text: String, language: String) async throws -> [Series] {
-        let result = try await listing([
-            ("title",text), ("availableTranslatedLanguage[]",language), ("originalLanguage[]","ja"),
+        var parameters = [
+            ("title",text), ("originalLanguage[]","ja"),
             ("originalLanguage[]","ko"), ("order[followedCount]","desc"), ("limit","40")
-        ])
+        ]
+        if text.isEmpty { parameters.append(("availableTranslatedLanguage[]",language)) }
+        let result = try await listing(parameters)
         return result.books
     }
 
@@ -121,13 +124,22 @@ enum Catalog {
                           kind: a.originalLanguage == "ko" ? "Manhwa" : "Manga",
                           cover: cover.map { "https://uploads.mangadex.org/covers/\(item.id)/\($0).512.jpg" } ?? "",
                           synopsis: synopsis.components(separatedBy: "---").first ?? "", genres: Array(genres.prefix(3)),
-                          synopsisRU: a.description["ru"]?.components(separatedBy: "---").first)
+                          synopsisRU: a.description["ru"]?.components(separatedBy: "---").first,
+                          alternativeNames: a.altTitles.flatMap { names in
+                              ["en", "ru", "ja-ro", "ko-ro"].compactMap { names[$0] }
+                          })
         }
         return DiscoveryPage(books: books, total: result.total)
     }
 
     static func chapters(_ book: Series, language: String, firstBatchOnly: Bool = false) async throws -> [Chapter] {
         if let link = book.link, let source = SourcePage(link) { return try await source.chapters() }
+        let rows = try await hosted(book, language: language, firstBatchOnly: firstBatchOnly)
+        guard rows.isEmpty else { return rows }
+        return try await FreeEditions.find(book, language: language)
+    }
+
+    private static func hosted(_ book: Series, language: String, firstBatchOnly: Bool) async throws -> [Chapter] {
         var results: [Chapter] = []
         var offset = 0
         repeat {

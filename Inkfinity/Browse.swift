@@ -76,11 +76,8 @@ struct SearchView: View {
             } else { BookGrid(books: results) }
             SourceCredit().padding()
             DisclosureGroup("Read from a link") {
-                Text("Paste a public MangaBuff or MangaPoisk title or chapter URL in Search. Other sites open in your browser.")
+                Text("Paste a public MangaBuff, MangaPoisk or MangaRead title or chapter URL in Search.")
                     .foregroundStyle(.secondary).font(.subheadline)
-                ForEach(SourceLink.load()) { site in
-                    Link(site.name, destination: site.url).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                }
             }.padding(.horizontal, Ink.gutter)
         }
         .background(Ink.base).navigationTitle("Search")
@@ -116,6 +113,7 @@ struct SourceLink: Decodable, Identifiable, Hashable {
     let name: String
     let url: URL
     var adapter: String? = nil
+    var language: String? = nil
     var id: URL { url }
     static func load() -> [SourceLink] {
         guard let file = Bundle.main.url(forResource: "sources", withExtension: "json") else { return [] }
@@ -162,7 +160,7 @@ struct TitleView: View {
                         Spacer()
                         Button(library.text(reversed ? "Newest first" : "Oldest first")) { reversed.toggle() }.font(.subheadline)
                     }
-                    if loading { ProgressView().frame(maxWidth: .infinity) }
+                    if loading { ProgressView("Checking available chapters…").frame(maxWidth: .infinity) }
                     if let error {
                         Text(library.text(error)).foregroundStyle(.secondary)
                         Button("Retry") { revision += 1 }
@@ -187,8 +185,14 @@ struct TitleView: View {
                 let rows = try await Catalog.chapters(book, language: language)
                 try Task.checkCancellation()
                 chapters = rows
-                if book.link != nil, let mark = library.data.marks[book.id], !rows.contains(where: { $0.id == mark.chapter.id }) {
-                    chapters.append(mark.chapter)
+                if let mark = library.data.marks[book.id], let page = SourcePage(mark.chapter.id),
+                   (book.link != nil || page.source.language == language),
+                   !rows.contains(where: { $0.id == mark.chapter.id }) {
+                    if let first = rows.first, SourcePage(first.id)?.seriesURL == page.seriesURL {
+                        chapters = (rows + [mark.chapter]).sorted(by: SourcePage.earlier)
+                    } else if book.link != nil || autoOpen || rows.isEmpty {
+                        chapters.append(mark.chapter)
+                    }
                 }
             } catch {
                 if Task.isCancelled { return }
@@ -224,7 +228,7 @@ struct TitleView: View {
                     if c.count > 0 { Text("\(c.count) " + library.text("pp.")).font(.caption).foregroundStyle(.secondary) }
                 }.frame(minHeight: 52).contentShape(Rectangle())
             }.buttonStyle(.plain)
-            if book.link == nil {
+            if book.link == nil && !c.id.hasPrefix("https://") {
                 if library.activeDownload == c.id {
                     ProgressView(value: library.progress).progressViewStyle(.circular).frame(width: 44)
                 } else if library.data.downloaded.contains(where: { $0.id == c.id }) {
