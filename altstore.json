@@ -12,10 +12,19 @@
       "bundleIdentifier": "app.inkfinity.reader",
       "developerName": "kazantseff",
       "subtitle": "Manga & manhwa reader",
-      "localizedDescription": "Read manga and manhwa on iPhone. Discover titles, check free chapters, get optional ChatGPT recommendations, and save MangaDex chapters for offline reading.",
+      "localizedDescription": "Read manga and manhwa on iPhone. Discover titles, check free chapters, get optional ChatGPT recommendations, and download titles for offline reading.",
       "iconURL": "https://raw.githubusercontent.com/kazantseff/Inkfinity/22bc3cb62b1ce77a79382decc5aa719f9c8acbf5/Inkfinity/Assets.xcassets/AppIcon.appiconset/Inkfinity.png",
       "tintColor": "A6E9FF",
       "versions": [
+        {
+          "version": "0.1.6",
+          "buildVersion": "7",
+          "date": "2026-12-29",
+          "localizedDescription": "Tap Download All below Read now or Resume to save a title for offline reading. Cancel and retry without downloading completed chapters again.",
+          "downloadURL": "https://github.com/kazantseff/Inkfinity/releases/download/v0.1.6/Inkfinity.ipa",
+          "size": 988140,
+          "minOSVersion": "26.0"
+        },
         {
           "version": "0.1.5",
           "buildVersion": "6",
