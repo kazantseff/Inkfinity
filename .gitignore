@@ -1,0 +1,11 @@
+work/
+outputs/
+Preview/dist/
+Preview/.openai/
+*.xcuserstate
+xcuserdata/
+DerivedData/
+.DS_Store
+*.ipa
+*.app/
+.build/

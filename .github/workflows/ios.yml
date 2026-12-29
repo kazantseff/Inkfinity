@@ -1,0 +1,24 @@
+name: Test and build Inkfinity
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  ios:
+    runs-on: macos-26
+    timeout-minutes: 10
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: '1'
+      HOMEBREW_NO_INSTALL_CLEANUP: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: command -v xcodegen || brew install xcodegen
+      - run: bash Scripts/ios.sh build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Inkfinity-unsigned
+          path: outputs/Inkfinity-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 1
+      - run: bash Scripts/ios.sh test

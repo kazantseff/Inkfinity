@@ -1,0 +1,24 @@
+[
+  {
+    "name": "MangaBuff",
+    "url": "https://mangabuff.ru/",
+    "adapter": "buff"
+  },
+  {
+    "name": "MangaPoisk",
+    "url": "https://mangapoisk.dev/",
+    "adapter": "poisk"
+  },
+  {
+    "name": "ReManga",
+    "url": "https://remanga.org/"
+  },
+  {
+    "name": "MangaLib",
+    "url": "https://mangalib.org/ru?section=home-updates"
+  },
+  {
+    "name": "Com-X",
+    "url": "https://com-x.life/"
+  }
+]

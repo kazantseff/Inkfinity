@@ -1,0 +1,30 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+xcodegen generate
+mkdir -p work outputs
+sdk=$(xcrun --sdk iphoneos --show-sdk-version | cut -d. -f1)
+if (( sdk < 26 )); then echo 'Select Xcode 26 or newer.' >&2; exit 1; fi
+if [[ "${1:-all}" != test ]]; then
+xcodebuild -project Inkfinity.xcodeproj -scheme Inkfinity -destination 'generic/platform=iOS' \
+  -configuration Release -derivedDataPath work/DerivedData CODE_SIGNING_ALLOWED=NO build
+stage=$(mktemp -d "$PWD/work/unsigned.XXXXXX")
+mkdir "$stage/Payload"
+ditto work/DerivedData/Build/Products/Release-iphoneos/Inkfinity.app "$stage/Payload/Inkfinity.app"
+ditto -c -k --keepParent "$stage/Payload" outputs/Inkfinity-unsigned.ipa
+unzip -tq outputs/Inkfinity-unsigned.ipa
+
+fi
+if [[ "${1:-all}" != build ]]; then
+device=$(xcrun simctl list devices available -j | python3 -c '
+import json,sys
+items=json.load(sys.stdin)["devices"]
+for k in sorted(items,reverse=True):
+    if ".iOS-" not in k or int(k.split(".iOS-")[1].split("-")[0])<26: continue
+    for d in items[k]:
+        if d["name"].startswith("iPhone"):
+            print(d["udid"]); sys.exit(0)
+sys.exit("An iOS 26+ simulator is required for tests.")')
+xcodebuild -project Inkfinity.xcodeproj -scheme Inkfinity -destination "id=$device" \
+  -derivedDataPath work/DerivedData -parallel-testing-enabled NO test
+fi
