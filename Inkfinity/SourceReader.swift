@@ -11,14 +11,19 @@ struct SourcePage: Hashable {
               url.user == nil, url.password == nil, url.port == nil,
               let site = sites.first(where: { $0.url.host == url.host && $0.adapter != nil })
         else { return nil }
-        let parts = url.pathComponents
-        guard [3,5].contains(parts.count), parts[1] == "manga",
+        var parts = url.pathComponents
+        if parts.last == "/" { parts.removeLast() }
+        let english = site.adapter == "read"
+        guard [3, english ? 4 : 5].contains(parts.count), parts[1] == "manga",
               parts[2].range(of: #"^[a-zA-Z0-9_-]+$"#, options: .regularExpression) != nil
         else { return nil }
-        let series = site.url.appending(path: "manga").appending(path: parts[2])
+        let series = site.url.appending(path: "manga").appending(path: parts[2], directoryHint: english ? .isDirectory : .notDirectory)
         source = site
         seriesURL = series
-        if parts.count == 5 {
+        if english && parts.count == 4 {
+            guard parts[3].range(of: #"^chapter-[0-9]+(?:[.-][0-9]+)?$"#, options: .regularExpression) != nil else { return nil }
+            chapterURL = series.appending(path: parts[3], directoryHint: .isDirectory)
+        } else if parts.count == 5 {
             let rule = site.adapter == "poisk" ? #"^chapter/[0-9.]+-[0-9.]+(?:_[\w-]+)?$"# : #"^[0-9.]+/[0-9.]+$"#
             let part = parts[3] + "/" + parts[4]
             guard !part.contains(".."), part.range(of: rule, options: .regularExpression) != nil else { return nil }
@@ -26,10 +31,12 @@ struct SourcePage: Hashable {
         } else { chapterURL = nil }
     }
 
-    private func html(_ url: URL) async throws -> String {
-        let (bytes,response) = try await URLSession.shared.data(from: url)
+    static func html(_ url: URL) async throws -> String {
+        let request = URLRequest(url: url, timeoutInterval: 10)
+        let (bytes,response) = try await URLSession.shared.data(for: request)
         guard (response as? HTTPURLResponse)?.statusCode == 200,
-              response.url?.host == url.host, let html = String(data: bytes, encoding: .utf8) else {
+              response.url?.scheme == "https", response.url?.host == url.host,
+              let html = String(data: bytes, encoding: .utf8) else {
             throw Catalog.Failure.unavailable
         }
         return html
@@ -45,24 +52,29 @@ struct SourcePage: Hashable {
 
     private func imageURL(_ path: String) -> URL? {
         guard let url = URL(string: path, relativeTo: source.url)?.absoluteURL, url.scheme == "https",
+              url.user == nil, url.password == nil, url.port == nil,
               let domain = source.url.host, let host = url.host, host == domain || host.hasSuffix("." + domain)
         else { return nil }
         return url
     }
 
     func series() async throws -> Series {
-        let markup = try await html(seriesURL)
+        let markup = try await Self.html(seriesURL)
         let pattern = source.adapter == "poisk" ? #"<h1\b[^>]*>.*?<span[^>]*>([^<]+)"# : #"<h1\b[^>]*>([^<]+)"#
-        guard let title = matches(markup, pattern).first else { throw Catalog.Failure.invalid }
+        guard let title = matches(markup, pattern).first?.trimmingCharacters(in: .whitespacesAndNewlines), !title.isEmpty else { throw Catalog.Failure.invalid }
         let cover = matches(markup,#"<img\b[^>]*\bsrc="([^"]*/posters/[^"]+)""#).first.flatMap(imageURL)
         return Series(id: seriesURL.absoluteString, title: title, alias: "", kind: source.name,
                       cover: cover?.absoluteString ?? "",
                       synopsis: "This list shows the chapters linked from the title page. For others, paste a public chapter link into Search.",
-                      genres: ["Russian"], credit: source.name, link: (chapterURL ?? seriesURL).absoluteString)
+                      genres: [source.language == "en" ? "English" : "Russian"], credit: source.name, link: (chapterURL ?? seriesURL).absoluteString)
     }
 
     private func makeChapter(_ url: URL) -> Chapter {
         let parts = url.pathComponents
+        if source.adapter == "read" {
+            let number = String(parts[3].dropFirst("chapter-".count)).replacingOccurrences(of: "-", with: ".")
+            return Chapter(id: url.absoluteString, number: number, volume: nil, title: "", credit: source.name, count: 0)
+        }
         let pair = source.adapter == "poisk" ? String(parts[4].prefix { $0 != "_" }).components(separatedBy: "-") : [parts[3],parts[4]]
         return Chapter(id: url.absoluteString, number: pair.last ?? "", volume: pair.first,
                        title: "", credit: source.name, count: 0)
@@ -76,17 +88,24 @@ struct SourcePage: Hashable {
             return link.chapterURL
         }
         if let chapterURL { urls.append(chapterURL) }
-        return urls.filter { seen.insert($0).inserted }.map(makeChapter).sorted {
-            if $0.volume != $1.volume { return ($0.volume ?? "").localizedStandardCompare($1.volume ?? "") == .orderedAscending }
-            return $0.number.localizedStandardCompare($1.number) == .orderedAscending
-        }
+        return urls.filter { seen.insert($0).inserted }.map(makeChapter).sorted(by: Self.earlier)
     }
 
-    func chapters() async throws -> [Chapter] { chapters(in: try await html(seriesURL)) }
+    static func earlier(_ a: Chapter, _ b: Chapter) -> Bool {
+        if a.volume != b.volume { return (a.volume ?? "").localizedStandardCompare(b.volume ?? "") == .orderedAscending }
+        return a.number.localizedStandardCompare(b.number) == .orderedAscending
+    }
+
+    func chapters() async throws -> [Chapter] { chapters(in: try await Self.html(seriesURL)) }
 
     func pages(in html: String) -> [URL] {
         let tags = matches(html, #"(<img\b[^>]+>)"#)
         return tags.compactMap { tag in
+            if source.adapter == "read" {
+                guard tag.contains("wp-manga-chapter-img"),
+                      let path = matches(tag, #"\b(?:data-)?src="([^"]*/WP-manga/data/[^"]+)""#).first else { return nil }
+                return imageURL(path.trimmingCharacters(in: .whitespacesAndNewlines))
+            }
             guard source.adapter != "poisk" || tag.contains("page-image"),
                   let src = matches(tag, #"\b(?:data-)?src="([^"]*/(?:pages|chapters)/[^"]+)""#).first
             else { return nil }
@@ -96,7 +115,7 @@ struct SourcePage: Hashable {
 
     func content() async throws -> (urls: [URL], following: Chapter?) {
         guard let chapterURL else { throw Catalog.Failure.invalid }
-        let document = try await html(chapterURL)
+        let document = try await Self.html(chapterURL)
         let urls = pages(in: document)
         guard !urls.isEmpty else { throw Catalog.Failure.invalid }
         let current = makeChapter(chapterURL)

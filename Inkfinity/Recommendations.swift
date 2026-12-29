@@ -124,20 +124,25 @@ struct PickRequest: Encodable {
                hasPages: (Series, String) async throws -> Bool) async throws -> [MatchedPick] {
         var used = excluding
         var results: [MatchedPick] = []
+        var failedEdition = false
         for pick in picks {
             try Task.checkCancellation()
             let name = Self.key(pick.title)
             guard !name.isEmpty else { continue }
             let candidates = try await search(pick.title, language)
             for book in candidates where (category == "All" || category == book.kind) && !used.contains(book.id) {
-                guard Self.key(book.title) == name || Self.key(book.alias) == name else { continue }
-                if try await hasPages(book, language) {
+                guard book.catalogNames.contains(where: { Self.key($0) == name }) else { continue }
+                let available: Bool
+                do { available = try await hasPages(book, language) }
+                catch Catalog.Failure.providers { failedEdition = true; continue }
+                if available {
                     results.append(MatchedPick(pick: pick, book: book))
                     used.insert(book.id)
                     break
                 }
             }
         }
+        if results.isEmpty && failedEdition { throw Catalog.Failure.providers }
         return results
     }
 }
@@ -292,7 +297,7 @@ final class PicksController {
             case .answer(let answer):
                 dialogue.append(.init(prompt: request.prompt, titles: nil, answer: answer))
             case .picks(let picks):
-                busy = "Checking chapters on MangaDex…"
+                busy = "Checking available chapters…"
                 let known = Set(library.data.saved.map(\.id) + Array(library.data.marks.keys))
                 let titles = Set(dialogue.flatMap { $0.titles ?? [] }.map(PickRequest.key))
                 let candidates = picks.filter { !titles.contains(PickRequest.key($0.title)) }

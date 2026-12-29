@@ -18,7 +18,6 @@
 "Manhwa" = "Манхва";
 "Type" = "Тип";
 "Read from a link" = "Читать по ссылке";
-"Paste a public MangaBuff or MangaPoisk title or chapter URL in Search. Other sites open in your browser." = "Вставьте в поиск открытую ссылку на произведение или главу с MangaBuff или MangaPoisk. Другие сайты откроются в браузере.";
 "Find a title or paste a link" = "Название или ссылка";
 "Show less" = "Свернуть";
 "Show more" = "Развернуть";
@@ -67,7 +66,6 @@
 "Refresh models" = "Обновить модели";
 "Sign out" = "Выйти";
 "Sign in from Picks to choose a model." = "Войдите на вкладке «Подборки», чтобы выбрать модель.";
-"Requests use your ChatGPT allowance or credits. Suggestions may be inaccurate. Suggested titles are checked on MangaDex." = "Запросы расходуют лимит или кредиты ChatGPT. В рекомендациях возможны ошибки. Названия проверяются на MangaDex.";
 "Manage usage" = "Управление лимитами";
 "Continue with ChatGPT" = "Продолжить с ChatGPT";
 "Use another account" = "Другой аккаунт";
@@ -104,7 +102,6 @@
 "Signing out…" = "Выход…";
 "Checking models…" = "Проверяем модели…";
 "Asking ChatGPT…" = "Ждём ответ ChatGPT…";
-"Checking chapters on MangaDex…" = "Проверяем главы на MangaDex…";
 "Unexpected response format. Your previous results are unchanged." = "Неверный формат ответа. Предыдущие результаты сохранены.";
 "Connection failed. Please try again." = "Ошибка подключения. Попробуйте снова.";
 "Your selected model is unavailable. Refresh or choose another model." = "Модель недоступна. Обновите список или выберите другую модель.";
@@ -164,3 +161,8 @@
 "No titles found" = "Ничего не найдено";
 "Load more" = "Загрузить ещё";
 "Narrow your filters to see more titles." = "Уточните фильтры, чтобы увидеть больше произведений.";
+"Checking available chapters…" = "Проверяем доступные главы…";
+"Couldn’t verify a free edition. Try again later." = "Не удалось проверить бесплатные главы. Повторите попытку позже.";
+"Paste a public MangaBuff, MangaPoisk or MangaRead title or chapter URL in Search." = "Вставьте в поиск открытую ссылку на произведение или главу с MangaBuff, MangaPoisk или MangaRead.";
+"Requests use your ChatGPT allowance or credits. Suggested titles are checked on MangaDex and, when needed, free chapter providers." = "Запросы расходуют лимит или кредиты ChatGPT. Названия проверяются на MangaDex и при необходимости на сайтах с бесплатными главами.";
+"English" = "Английский";

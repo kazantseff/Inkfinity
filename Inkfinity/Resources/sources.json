@@ -1,24 +1,20 @@
 [
   {
-    "name": "MangaBuff",
-    "url": "https://mangabuff.ru/",
-    "adapter": "buff"
-  },
-  {
     "name": "MangaPoisk",
     "url": "https://mangapoisk.dev/",
-    "adapter": "poisk"
+    "adapter": "poisk",
+    "language": "ru"
   },
   {
-    "name": "ReManga",
-    "url": "https://remanga.org/"
+    "name": "MangaBuff",
+    "url": "https://mangabuff.ru/",
+    "adapter": "buff",
+    "language": "ru"
   },
   {
-    "name": "MangaLib",
-    "url": "https://mangalib.org/ru?section=home-updates"
-  },
-  {
-    "name": "Com-X",
-    "url": "https://com-x.life/"
+    "name": "MangaRead",
+    "url": "https://www.mangaread.org/",
+    "adapter": "read",
+    "language": "en"
   }
 ]
