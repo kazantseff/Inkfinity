@@ -109,9 +109,32 @@ struct SourcePage: Hashable {
         struct Pagination: Decodable { let current_page: Int, last_page: Int }
     }
 
+    private struct PoiskTitle: Decodable {
+        let props: Props
+        struct Props: Decodable { let manga: Manga }
+        struct Manga: Decodable { let data: Details }
+        struct Details: Decodable { let link: String, name_en: String }
+    }
+
+    private func poiskState<T: Decodable>(_ type: T.Type, in html: String) -> T? {
+        guard let state = matches(html, #"\bdata-page="([^"]+)""#).first else { return nil }
+        return try? JSONDecoder().decode(type, from: Data(state.utf8))
+    }
+
+    func englishTitle(in overview: String) -> String? {
+        guard source.adapter == "poisk",
+              let details = poiskState(PoiskTitle.self, in: overview)?.props.manga.data,
+              URL(string: details.link, relativeTo: source.url)?.absoluteURL == seriesURL else { return nil }
+        return details.name_en
+    }
+
     func chapters(firstBatchOnly: Bool = false,
                   fetch: (URL) async throws -> String = SourcePage.html) async throws -> [Chapter] {
-        let overview = try await fetch(seriesURL)
+        try await chapters(overview: fetch(seriesURL), firstBatchOnly: firstBatchOnly, fetch: fetch)
+    }
+
+    func chapters(overview: String, firstBatchOnly: Bool,
+                  fetch: (URL) async throws -> String) async throws -> [Chapter] {
         let tab = seriesURL.appending(queryItems: [URLQueryItem(name: "tab", value: "chapters")])
         guard source.adapter == "poisk", !firstBatchOnly,
               matches(overview, #"<a\b[^>]*\bhref="([^"]+)""#).contains(where: {
@@ -126,8 +149,7 @@ struct SourcePage: Hashable {
             try Task.checkCancellation()
             let url = page == 1 ? tab : tab.appending(queryItems: [URLQueryItem(name: "page", value: String(page))])
             let html = try await fetch(url)
-            guard let state = matches(html, #"\bdata-page="([^"]+)""#).first,
-                  let decoded = try? JSONDecoder().decode(PoiskPage.self, from: Data(state.utf8)) else {
+            guard let decoded = poiskState(PoiskPage.self, in: html) else {
                 throw Catalog.Failure.providers
             }
             let meta = decoded.props.chapters.meta

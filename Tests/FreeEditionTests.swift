@@ -70,7 +70,30 @@ final class FreeEditionTests: XCTestCase {
         <a href="/manga/wrong/" title="Test Run, A Sequel">
         <a href="/manga/correct/" title="Test Run, testrun">
         """
-        XCTAssertEqual(FreeEditions.matches(html, site: en, book: book).map(\.seriesURL.lastPathComponent), ["correct"])
+        XCTAssertEqual(FreeEditions.candidates(html, site: en, book: book).map(\.page.seriesURL.lastPathComponent), ["correct"])
+    }
+
+    func testPoiskTranslationDifferenceRequiresExactTitleOnSameSeries() async throws {
+        var checked = [String]()
+        let rows = try await FreeEditions.find(book, language: "ru", sites: [ru], fetch: { url in
+            checked.append(url.path)
+            switch url.path {
+            case "/search":
+                return #"<a href="/manga/b" title="Рассказ"><a href="/manga/a" title="Повесть">"#
+            case "/manga/b", "/manga/a":
+                let name = url.path == "/manga/b" ? "Test Run Again" : "Test Run"
+                let state = #"{"props":{"manga":{"data":{"link":"\#(url.path)","name_en":"\#(name)"}}}}"#
+                let encoded = state.replacingOccurrences(of: "\"", with: "&quot;")
+                return "<div data-page=\"\(encoded)\"><a href=\"\(url.path)/chapter/1-1\">"
+            default: return #"<img class="page-image" src="/pages/p.jpg">"#
+            }
+        }, verify: { _ in })
+        XCTAssertEqual(checked, ["/search", "/manga/b", "/manga/a", "/manga/a/chapter/1-1"])
+        XCTAssertEqual(rows.map(\.number), ["1"])
+        let source = try XCTUnwrap(SourcePage("https://russian.test/manga/a", sites: [ru]))
+        let wrong = #"{"props":{"manga":{"data":{"link":"/manga/b","name_en":"Test Run"}}}}"#
+        let encoded = wrong.replacingOccurrences(of: "\"", with: "&quot;")
+        XCTAssertNil(source.englishTitle(in: "<div data-page=\"\(encoded)\">"))
     }
 
     func testEnglishFallbackFiltersSeriesAndImages() async throws {
