@@ -7,7 +7,12 @@
 "Downloads" = "Downloads";
 "Shelf" = "Shelf";
 "No downloads" = "No downloads";
-"Use the download button beside a chapter to keep it on this iPhone." = "Use the download button beside a chapter to keep it on this iPhone.";
+"Open a title and tap Download All to read offline." = "Open a title and tap Download All to read offline.";
+"Download All" = "Download All";
+"All chapters downloaded" = "All chapters downloaded";
+"Keep Inkfinity open. Large titles can use a lot of data and storage." = "Keep Inkfinity open. Large titles can use a lot of data and storage.";
+"Continue only if MangaPoisk has authorized you to download automatically." = "Continue only if MangaPoisk has authorized you to download automatically.";
+"Some chapters could not be saved. Check availability, connection and storage, then retry. Saved chapters will be skipped." = "Some chapters could not be saved. Check availability, connection and storage, then retry. Saved chapters will be skipped.";
 "Remove downloaded chapter" = "Remove downloaded chapter";
 "Your shelf is empty" = "Your shelf is empty";
 "No history yet" = "No history yet";
@@ -55,7 +60,6 @@
 "MangaDex is busy. Please retry in a minute." = "MangaDex is busy. Please retry in a minute.";
 "This edition has no readable pages." = "This edition has no readable pages.";
 "MangaDex could not be reached. Check the connection and retry." = "MangaDex could not be reached. Check the connection and retry.";
-"Download incomplete. Check your network and storage, then retry." = "Download incomplete. Check your network and storage, then retry.";
 "Couldn't save the library. Check your available storage." = "Couldn't save the library. Check your available storage.";
 "Get personalized manga and manhwa recommendations with your ChatGPT plan." = "Get personalized manga and manhwa recommendations with your ChatGPT plan.";
 "Switch back to the original chapter language to open these picks." = "Switch back to the original chapter language to open these picks.";

@@ -216,6 +216,7 @@ enum Catalog {
         }
         let (data, response) = try await URLSession.shared.data(from: url)
         bytes = data.count
+        if (response as? HTTPURLResponse)?.statusCode == 429 { throw URLError(.resourceUnavailable) }
         guard let http = response as? HTTPURLResponse, http.statusCode == 200,
               let source = CGImageSourceCreateWithData(data as CFData, nil), CGImageSourceGetCount(source) > 0
         else { throw Failure.invalid }

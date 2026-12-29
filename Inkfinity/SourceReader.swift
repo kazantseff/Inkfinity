@@ -34,6 +34,10 @@ struct SourcePage: Hashable {
     static func html(_ url: URL) async throws -> String {
         let request = URLRequest(url: url, timeoutInterval: 10)
         let (bytes,response) = try await URLSession.shared.data(for: request)
+        if let status = (response as? HTTPURLResponse)?.statusCode,
+           [404, 410].contains(status) || (url.path.hasPrefix("/offline/chapters/") && [401, 403, 422].contains(status)) {
+            throw Catalog.Failure.invalid
+        }
         guard (response as? HTTPURLResponse)?.statusCode == 200,
               response.url?.scheme == "https", response.url?.host == url.host,
               let html = String(data: bytes, encoding: .utf8) else {
@@ -176,6 +180,26 @@ struct SourcePage: Hashable {
             else { return nil }
             return imageURL(src)
         }
+    }
+
+    // MangaBuff can enable streaming while withholding offline access. Only use
+    // the offline action advertised by this chapter and its matching manifest.
+    func offlinePages(fetch: (URL) async throws -> String = SourcePage.html) async throws -> [URL] {
+        guard source.adapter == "buff", let chapterURL else { throw Catalog.Failure.invalid }
+        let document = try await fetch(chapterURL)
+        guard let number = matches(document, #"<a\b[^>]*\shref="/offline#save-([0-9]+)""#).first,
+              let id = Int(number) else { throw Catalog.Failure.invalid }
+        struct Manifest: Decodable {
+            let id: Int
+            let url: String
+            let pages: [String]
+        }
+        let json = try await fetch(source.url.appending(path: "offline/chapters/\(id)"))
+        let manifest = try JSONDecoder().decode(Manifest.self, from: Data(json.utf8))
+        let urls = manifest.pages.compactMap(imageURL)
+        guard manifest.id == id, imageURL(manifest.url) == chapterURL,
+              !urls.isEmpty, urls.count == manifest.pages.count else { throw Catalog.Failure.invalid }
+        return urls
     }
 
     func content() async throws -> (urls: [URL], following: Chapter?) {

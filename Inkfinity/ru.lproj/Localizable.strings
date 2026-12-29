@@ -7,7 +7,12 @@
 "Downloads" = "Загрузки";
 "Shelf" = "Полка";
 "No downloads" = "Нет загрузок";
-"Use the download button beside a chapter to keep it on this iPhone." = "Нажмите кнопку загрузки рядом с главой, чтобы сохранить её на этом iPhone.";
+"Open a title and tap Download All to read offline." = "Откройте тайтл и нажмите «Скачать всё», чтобы читать без интернета.";
+"Download All" = "Скачать всё";
+"All chapters downloaded" = "Все главы скачаны";
+"Keep Inkfinity open. Large titles can use a lot of data and storage." = "Оставьте Inkfinity открытым. Для загрузки всех глав может потребоваться много трафика и памяти.";
+"Continue only if MangaPoisk has authorized you to download automatically." = "Продолжайте, только если администрация MangaPoisk разрешила вам автоматическое скачивание.";
+"Some chapters could not be saved. Check availability, connection and storage, then retry. Saved chapters will be skipped." = "Не все главы удалось скачать. Проверьте доступность глав, интернет и свободное место. При повторной загрузке скачанные главы будут пропущены.";
 "Remove downloaded chapter" = "Удалить загруженную главу";
 "Your shelf is empty" = "Полка пуста";
 "No history yet" = "История пуста";
@@ -55,7 +60,6 @@
 "MangaDex is busy. Please retry in a minute." = "MangaDex перегружен. Повторите через минуту.";
 "This edition has no readable pages." = "В этом издании нет доступных страниц.";
 "MangaDex could not be reached. Check the connection and retry." = "Нет связи с MangaDex. Проверьте подключение и повторите попытку.";
-"Download incomplete. Check your network and storage, then retry." = "Загрузка не завершена. Проверьте подключение и свободное место.";
 "Couldn't save the library. Check your available storage." = "Не удалось сохранить библиотеку. Проверьте свободное место.";
 "Get personalized manga and manhwa recommendations with your ChatGPT plan." = "Получайте персональные рекомендации манги и манхвы по подписке ChatGPT.";
 "Switch back to the original chapter language to open these picks." = "Вернитесь к языку этой подборки, чтобы открыть произведения.";
