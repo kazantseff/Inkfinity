@@ -1,6 +1,14 @@
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
+if [[ "$1" == boot ]]; then
+    sdk=$(xcrun --sdk iphonesimulator --show-sdk-path)
+    platform=$(xcrun --sdk iphonesimulator --show-sdk-platform-path)
+    flags=(-swift-version 5 -sdk "$sdk" -target "$(uname -m)-apple-ios26.0-simulator" -F "$platform/Developer/Library/Frameworks")
+    xcrun swiftc "${flags[@]}" -enable-testing -emit-module -module-name Inkfinity Inkfinity/*.swift -emit-module-path /tmp/Inkfinity.swiftmodule
+    xcrun swiftc "${flags[@]}" -I /tmp -typecheck Tests/*.swift
+    echo "Code and tests type checked"
+fi
 simulator_device() {
     xcrun simctl list devices available -j | python3 -c '
 import json,sys
