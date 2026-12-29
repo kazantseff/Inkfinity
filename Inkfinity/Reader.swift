@@ -1,5 +1,4 @@
 import SwiftUI
-import ImageIO
 
 struct Reader: View {
     @Environment(Library.self) private var library
@@ -11,12 +10,10 @@ struct Reader: View {
     @State private var page = 0
     @State private var scrollID: Int?
     @State private var urls: [URL] = []
-    @State private var paged = false
     @State private var visible = true
     @State private var message: String?
     @State private var attempt = 0
     @State private var loaded: Set<Int> = []
-    @State private var initialized = false
     @State private var loadedChapterID: String?
     init(book: Series, chapters: [Chapter], index: Int, language: String) {
         self.book = book
@@ -40,18 +37,8 @@ struct Reader: View {
                 }
             } else if urls.isEmpty {
                 ProgressView()
-            } else if paged {
-                TabView(selection: $page) {
-                    ForEach(urls.indices, id: \.self) { i in
-                        pageView(i).frame(maxWidth: .infinity, maxHeight: .infinity)
-                            .environment(\.layoutDirection, .leftToRight).tag(i)
-                    }
-                }
-                .tabViewStyle(.page(indexDisplayMode: .never))
-                .environment(\.layoutDirection, .rightToLeft)
-                .ignoresSafeArea()
             } else {
-                ScrollView {
+                ScrollView(.vertical) {
                     LazyVStack(spacing: 0) {
                         ForEach(urls.indices, id: \.self) { i in pageView(i).id(i) }
                         VStack(spacing: 16) {
@@ -101,14 +88,7 @@ struct Reader: View {
                     Text(chapter.label).font(.caption).lineLimit(1)
                 }.padding(.horizontal, 16).padding(.vertical, 8).glassEffect()
                 Spacer()
-                Button {
-                    if paged { scrollID = page }
-                    paged.toggle()
-                    library.data.modes[book.id] = paged
-                } label: {
-                    Image(systemName: paged ? "scroll" : "book.pages").frame(width: 44, height: 44)
-                }.glassEffect(.regular.interactive(), in: .circle)
-                    .accessibilityLabel(paged ? "Scroll vertically" : "Turn pages right to left")
+                Color.clear.frame(width: 44, height: 44).allowsHitTesting(false)
             }
             Spacer()
             if !urls.isEmpty {
@@ -120,7 +100,7 @@ struct Reader: View {
                         }.disabled(prior == nil).accessibilityLabel("Previous chapter")
                         Slider(value: Binding(get: { Double(page) }, set: {
                             page = Int($0)
-                            if !paged { scrollID = page }
+                            scrollID = page
                         }), in: 0...Double(max(1, urls.count - 1)), step: 1)
                         .disabled(urls.count == 1).accessibilityLabel("Page")
                         Text("\(page + 1) / \(urls.count)").font(.caption.bold()).monospacedDigit()
@@ -150,10 +130,6 @@ struct Reader: View {
         loaded = []
         visible = true
         message = nil
-        if !initialized {
-            paged = library.data.modes[book.id] ?? (book.kind == "Manga")
-            initialized = true
-        }
         do {
             let pages: [URL]
             if let local = book.pages {

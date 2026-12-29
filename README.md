@@ -1,6 +1,6 @@
 # Inkfinity
 
-An iPhone reader built in SwiftUI for iOS 26 and later. Native Liquid Glass controls sit over full-bleed cover art. Choose vertical scrolling or right-to-left pages, bookmark titles, and resume reading on the same device.
+An iPhone reader built in SwiftUI for iOS 26 and later. Native Liquid Glass controls sit over full-bleed cover art. Scroll vertically through every chapter, bookmark titles, and resume reading on the same device.
 
 ## Reading
 

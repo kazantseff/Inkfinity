@@ -30,6 +30,22 @@ final class InkfinityTests: XCTestCase {
         XCTAssertNil(Chapter.neighbor(in: list, index: 0, step: -1))
     }
 
+    func testPreviouslyPagedLibraryKeepsReadingPosition() throws {
+        var state = LibraryData()
+        state.toggle(title)
+        let chapter = Chapter(id: "first", number: "1", volume: nil, title: "", credit: "", count: 6)
+        state.marks[title.id] = ReadingMark(book: title, chapter: chapter, page: 3, language: "en", date: Date())
+        let encoded = try JSONEncoder().encode(state)
+        var legacy = try XCTUnwrap(JSONSerialization.jsonObject(with: encoded) as? [String: Any])
+        legacy["modes"] = [title.id: true]
+        let restored = try JSONDecoder().decode(LibraryData.self, from: JSONSerialization.data(withJSONObject: legacy))
+        XCTAssertEqual(restored.saved, [title])
+        XCTAssertEqual(restored.marks[title.id]?.page, 3)
+        XCTAssertEqual(restored.marks[title.id]?.chapter, chapter)
+        let updated = try JSONSerialization.jsonObject(with: JSONEncoder().encode(restored)) as? [String: Any]
+        XCTAssertNil(updated?["modes"])
+    }
+
     func testSourceScopeAndLazyPages() throws {
         let base = "https://example.test/manga/fixture"
         let source = try XCTUnwrap(SourcePage(base + "/1/2", sites: [provider]))
