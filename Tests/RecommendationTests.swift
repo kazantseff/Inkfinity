@@ -20,6 +20,64 @@ final class RecommendationTests: XCTestCase {
         XCTAssertFalse(first.authorization.absoluteString.contains(first.verifier))
     }
 
+    func testIdentityAcceptsBothAudienceFormatsOnlyForThisRegistration() throws {
+        let prior = PlanAccount(id: "fixture-client", subject: "fixture-user", email: "")
+        let attempt = try PlanAttempt(port: 54321, host: "urn:uuid:" + UUID().uuidString, prior: prior)
+        func claims(_ audience: Any, overrides: [String: Any] = [:]) throws -> PlanIdentity.Claims {
+            let body: [String: Any] = [
+                "iss": PlanAPI.issuer, "sub": prior.subject, "aud": audience, "nonce": attempt.nonce,
+                "exp": Date().addingTimeInterval(300).timeIntervalSince1970
+            ]
+            let data = try JSONSerialization.data(withJSONObject: body.merging(overrides) { _, value in value })
+            return try PlanIdentity.verifiedClaims(data, client: prior.id, attempt: attempt)
+        }
+        XCTAssertEqual(try claims(prior.id).sub, prior.subject)
+        XCTAssertEqual(try claims([prior.id], overrides: ["azp":prior.id]).sub, prior.subject)
+        XCTAssertThrowsError(try claims([String]()))
+        XCTAssertThrowsError(try claims(["other"]))
+        XCTAssertThrowsError(try claims([prior.id, "other"]))
+        XCTAssertThrowsError(try claims(prior.id.uppercased()))
+        for field in ["azp", "iss", "nonce", "sub"] {
+            XCTAssertThrowsError(try claims([prior.id], overrides: [field:"other"]))
+        }
+        XCTAssertThrowsError(try claims([prior.id], overrides: ["exp":0]))
+        XCTAssertThrowsError(try claims(123)) { error in
+            XCTAssertEqual((error as? PlanError)?.diagnostic, "identity.aud")
+        }
+    }
+
+    func testExchangeDecodesLifetimesWithoutGrantingMissingPermissions() throws {
+        func tokens(_ lifetime: Any, _ scope: Any) throws -> PlanTokens {
+            let data = try JSONSerialization.data(withJSONObject: [
+                "access_token":"synthetic-private-value", "expires_in":lifetime, "scope":scope
+            ])
+            return try PlanError.decode(PlanAPI.Exchange.self, from: data, stage: "exchange").tokens()
+        }
+        let grants = ["openid", PlanAPI.permission]
+        XCTAssertEqual(try tokens(300, grants.joined(separator: " ")).scope, try tokens("300", grants).scope)
+        XCTAssertThrowsError(try tokens(300, ["openid"]))
+        XCTAssertThrowsError(try tokens(300, ["other " + PlanAPI.permission]))
+        XCTAssertThrowsError(try tokens(-1, grants))
+        XCTAssertThrowsError(try tokens("NaN", grants)) { error in
+            XCTAssertEqual((error as? PlanError)?.diagnostic, "exchange.expires_in")
+            XCTAssertFalse(error.localizedDescription.contains("synthetic-private-value"))
+        }
+    }
+
+    func testSignInDiagnosticsDoNotExposeResponses() throws {
+        let attempt = try PlanAttempt(port: 54321, host: "urn:uuid:" + UUID().uuidString, prior: nil)
+        let token = "e30.e30.e30"
+        XCTAssertThrowsError(try PlanIdentity.validate(token, jwks: Data(), client: "test", attempt: attempt)) { error in
+            XCTAssertEqual((error as? PlanError)?.diagnostic, "header.alg")
+            XCTAssertFalse(error.localizedDescription.contains(token))
+        }
+        let html = Data("<html>private upstream response</html>".utf8)
+        XCTAssertThrowsError(try PlanError.decode(PlanAPI.Exchange.self, from: html, stage: "exchange")) { error in
+            XCTAssertEqual((error as? PlanError)?.diagnostic, "exchange")
+            XCTAssertFalse(error.localizedDescription.contains("private upstream response"))
+        }
+    }
+
     func testAvailableModelsRespectEffort() throws {
         let presets = Data(#"{"fast":{"label":"Fast","base":"base","mode":"speed"}}"#.utf8)
         let regular = Data(#"{"models":[{"slug":"base","visibility":"list"}]}"#.utf8)

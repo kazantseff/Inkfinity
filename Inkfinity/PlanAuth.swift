@@ -7,12 +7,34 @@ import SwiftUI
 
 struct PlanError: LocalizedError {
     let message: String
-    init(_ message: String) { self.message = message }
+    let diagnostic: String?
+    init(_ message: String, diagnostic: String? = nil) {
+        self.message = message
+        self.diagnostic = diagnostic
+    }
     var errorDescription: String? { message }
     static let invalid = PlanError("Couldn’t verify ChatGPT sign-in. Please sign in again.")
     static let missing = PlanError("Sign in and allow ChatGPT plan usage to continue.")
     static let storage = PlanError("Couldn’t access the iPhone Keychain.")
     static let incomplete = PlanError("ChatGPT didn’t return a complete response. Your previous results are unchanged.")
+
+    // Keep diagnostics limited to our own stage and field names. Responses can contain secrets.
+    static func decode<T: Decodable>(_ type: T.Type, from data: Data, stage: String) throws -> T {
+        do { return try JSONDecoder().decode(type, from: data) }
+        catch let error as DecodingError {
+            let field: String?
+            switch error {
+            case .keyNotFound(let key, _): field = key.stringValue
+            case .typeMismatch(_, let context), .valueNotFound(_, let context), .dataCorrupted(let context):
+                field = context.codingPath.last?.stringValue
+            @unknown default: field = nil
+            }
+            let known = ["id_token", "access_token", "expires_in", "refresh_token", "scope",
+                         "kid", "alg", "keys", "kty", "n", "e", "aud", "azp", "iss", "sub", "exp", "nonce", "email"]
+            let code = field.flatMap { known.contains($0) ? stage + "." + $0 : nil } ?? stage
+            throw PlanError("Couldn’t read the ChatGPT sign-in response.", diagnostic: code)
+        }
+    }
 }
 
 private extension Data {
@@ -224,11 +246,21 @@ final class PlanCallback {
 }
 
 enum PlanIdentity {
+    // OpenID Connect Core §2 permits either representation for a single audience.
+    struct Audience: Decodable {
+        let values: [String]
+        init(from decoder: Decoder) throws {
+            let container = try decoder.singleValueContainer()
+            if let value = try? container.decode(String.self) { values = [value] }
+            else { values = try container.decode([String].self) }
+        }
+    }
+
     struct Claims: Decodable {
         let iss, sub, nonce: String
-        let email: String?
+        let email, azp: String?
         let exp: TimeInterval
-        let aud: String
+        let aud: Audience
     }
     private struct Header: Decodable { let alg, kid: String }
     private struct Keys: Decodable {
@@ -255,9 +287,8 @@ enum PlanIdentity {
     static func validate(_ token: String, jwks: Data, client: String, attempt: PlanAttempt) throws -> Claims {
         let parts = token.components(separatedBy: ".")
         guard parts.count == 3 else { throw PlanError.invalid }
-        let decoder = JSONDecoder()
-        let header = try decoder.decode(Header.self, from: Data(base64URL: parts[0]))
-        let keys = try decoder.decode(Keys.self, from: jwks)
+        let header = try PlanError.decode(Header.self, from: Data(base64URL: parts[0]), stage: "header")
+        let keys = try PlanError.decode(Keys.self, from: jwks, stage: "signing-keys")
         guard header.alg == "RS256", let match = keys.keys.first(where: {
             $0.kid == header.kid && $0.kty == "RSA" && ($0.alg == nil || $0.alg == header.alg)
         }) else { throw PlanError.invalid }
@@ -269,8 +300,14 @@ enum PlanIdentity {
         guard let key = SecKeyCreateWithData(encoded as CFData, attributes as CFDictionary, nil),
               SecKeyVerifySignature(key, .rsaSignatureMessagePKCS1v15SHA256, message as CFData, signature as CFData, nil)
         else { throw PlanError.invalid }
-        let claims = try decoder.decode(Claims.self, from: Data(base64URL: parts[1]))
-        guard claims.iss == PlanAPI.issuer, claims.aud == client, claims.nonce == attempt.nonce,
+        return try verifiedClaims(Data(base64URL: parts[1]), client: client, attempt: attempt)
+    }
+
+    static func verifiedClaims(_ payload: Data, client: String, attempt: PlanAttempt) throws -> Claims {
+        let claims = try PlanError.decode(Claims.self, from: payload, stage: "identity")
+        // Only this registration is a trusted audience. Require an exact, case-sensitive match.
+        guard claims.iss == PlanAPI.issuer, claims.aud.values == [client],
+              claims.azp == nil || claims.azp == client, claims.nonce == attempt.nonce,
               claims.exp > Date().timeIntervalSince1970, !claims.sub.isEmpty,
               attempt.prior == nil || attempt.prior?.subject == claims.sub else { throw PlanError.invalid }
         return claims

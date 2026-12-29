@@ -149,7 +149,8 @@ final class PicksController {
     var browser: PlanBrowser?
     var models: [PlanModel] = []
     var busy: String?
-    var problem: String?
+    var problem: String? { didSet { diagnostic = nil } }
+    private(set) var diagnostic: String?
     var notice: String?
     var prompt = ""
     var category = "All"
@@ -246,7 +247,10 @@ final class PicksController {
             defer { busy = nil }
             do { try await action() }
             catch is CancellationError {}
-            catch let failure as PlanError { problem = failure.message }
+            catch let failure as PlanError {
+                problem = failure.message
+                diagnostic = failure.diagnostic
+            }
             catch let failure as Catalog.Failure { problem = failure.localizedDescription }
             catch is DecodingError { problem = "Unexpected response format. Your previous results are unchanged." }
             catch { problem = "Connection failed. Please try again." }

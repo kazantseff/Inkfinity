@@ -87,6 +87,8 @@
 "Recent requests" = "Recent requests";
 "Ratings" = "Ratings";
 "Couldn’t verify ChatGPT sign-in. Please sign in again." = "Couldn’t verify ChatGPT sign-in. Please sign in again.";
+"Couldn’t read the ChatGPT sign-in response." = "Couldn’t read the ChatGPT sign-in response.";
+"Signed in, but couldn’t read the ChatGPT model list. Refresh models in settings." = "Signed in, but couldn’t read the ChatGPT model list. Refresh models in settings.";
 "Sign in and allow ChatGPT plan usage to continue." = "Sign in and allow ChatGPT plan usage to continue.";
 "Couldn’t access the iPhone Keychain." = "Couldn’t access the iPhone Keychain.";
 "ChatGPT didn’t return a complete response. Your previous results are unchanged." = "ChatGPT didn’t return a complete response. Your previous results are unchanged.";
