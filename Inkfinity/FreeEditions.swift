@@ -53,6 +53,7 @@ enum FreeEditions {
     }
 
     static func find(_ book: Series, language: String, sites: [SourceLink] = SourceLink.load(),
+                     firstBatchOnly: Bool = false,
                      fetch: (URL) async throws -> String = SourcePage.html,
                      verify: (URL) async throws -> Void = { url in _ = try await Catalog.image(url) }) async throws -> [Chapter] {
         var tried = Set<URL>()
@@ -68,7 +69,7 @@ enum FreeEditions {
                 catch { try Task.checkCancellation(); failed = true; break }
                 for page in results.prefix(2) where tried.insert(page.seriesURL).inserted {
                     do {
-                        let chapters = page.chapters(in: try await fetch(page.seriesURL))
+                        let chapters = try await page.chapters(firstBatchOnly: firstBatchOnly, fetch: fetch)
                         guard let first = chapters.first, let chapter = SourcePage(first.id, sites: [site]),
                               let address = chapter.chapterURL,
                               let image = chapter.pages(in: try await fetch(address)).first else { continue }

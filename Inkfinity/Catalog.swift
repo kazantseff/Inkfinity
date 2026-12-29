@@ -133,10 +133,10 @@ enum Catalog {
     }
 
     static func chapters(_ book: Series, language: String, firstBatchOnly: Bool = false) async throws -> [Chapter] {
-        if let link = book.link, let source = SourcePage(link) { return try await source.chapters() }
+        if let link = book.link, let source = SourcePage(link) { return try await source.chapters(firstBatchOnly: firstBatchOnly) }
         let rows = try await hosted(book, language: language, firstBatchOnly: firstBatchOnly)
         guard rows.isEmpty else { return rows }
-        return try await FreeEditions.find(book, language: language)
+        return try await FreeEditions.find(book, language: language, firstBatchOnly: firstBatchOnly)
     }
 
     private static func hosted(_ book: Series, language: String, firstBatchOnly: Bool) async throws -> [Chapter] {
