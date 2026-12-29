@@ -8,6 +8,28 @@ final class InkfinityTests: XCTestCase {
                        cover: "", synopsis: "", genres: [])
     let provider = SourceLink(name: "Fixture", url: URL(string: "https://example.test/")!, adapter: "buff")
 
+    func testSwitchLanguageAndMissingTranslation() {
+        var bilingual = title
+        bilingual.synopsisRU = "Описание"
+        XCTAssertEqual(bilingual.displayName("ru"), title.alias)
+        XCTAssertEqual(bilingual.displayName("en"), title.title)
+        XCTAssertEqual(bilingual.displaySynopsis("ru"), "Описание")
+        XCTAssertEqual(bilingual.displaySynopsis("en"), title.synopsis)
+        let untranslated = Series(id: "fixture", title: "Test", alias: "", kind: "Manga",
+                                  cover: "", synopsis: "Example", genres: [])
+        XCTAssertEqual(untranslated.displayName("ru"), untranslated.title)
+        XCTAssertEqual(untranslated.displaySynopsis("ru"), untranslated.synopsis)
+        let chapter = Chapter(id: "test", number: "2", volume: nil, title: "", credit: "", count: 3)
+        XCTAssertEqual(chapter.label("ru"), "Глава 2")
+        XCTAssertEqual(chapter.label("en"), "Chapter 2")
+    }
+
+    func testRussianInterfaceResource() throws {
+        let path = try XCTUnwrap(Bundle.main.path(forResource: "ru", ofType: "lproj"))
+        let bundle = try XCTUnwrap(Bundle(path: path))
+        XCTAssertEqual(bundle.localizedString(forKey: "Read now", value: nil, table: nil), "Читать")
+    }
+
     func testLibraryRoundTrip() throws {
         var state = LibraryData()
         state.toggle(title)

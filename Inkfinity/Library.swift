@@ -9,12 +9,22 @@ struct Series: Codable, Identifiable, Hashable {
     let cover: String
     let synopsis: String
     let genres: [String]
+    var synopsisRU: String?
     var latest: String?
     var updated: String?
     var credit: String?
     // Only the retired bundle stored page filenames on a series.
     var pages: [String]?
     var link: String?
+
+    func displayName(_ language: String) -> String {
+        language == "ru" && !alias.isEmpty ? alias : title
+    }
+
+    func displaySynopsis(_ language: String) -> String {
+        if language == "ru", let text = synopsisRU, !text.isEmpty { return text }
+        return synopsis
+    }
 
     func matches(_ text: String) -> Bool {
         text.isEmpty || title.localizedCaseInsensitiveContains(text) || alias.localizedCaseInsensitiveContains(text)
@@ -29,8 +39,11 @@ struct Chapter: Codable, Identifiable, Hashable {
     let credit: String
     let count: Int
 
-    var label: String {
-        (volume.map { "Vol. \($0)  ·  " } ?? "") + "Chapter \(number)"
+    func label(_ language: String) -> String {
+        let ru = language == "ru"
+        let prefix = volume.map { (ru ? "Том " : "Vol. ") + $0 + "  ·  " } ?? ""
+        if number == "One-shot" { return prefix + (ru ? "Ваншот" : number) }
+        return prefix + (ru ? "Глава " : "Chapter ") + number
     }
 
     static func neighbor(in chapters: [Chapter], index: Int, step: Int) -> Int? {
@@ -117,6 +130,19 @@ final class Library {
             try JSONEncoder().encode(data).write(to: stateFile, options: .atomic)
         } catch { problem = "Couldn't save the library. Check your available storage." }
     }
+
+    func text(_ key: String) -> String {
+        guard data.language == "ru", let path = Bundle.main.path(forResource: "ru", ofType: "lproj"),
+              let bundle = Bundle(path: path) else { return key }
+        return bundle.localizedString(forKey: key, value: key, table: nil)
+    }
+
+    func localized(_ book: Series) -> Series {
+        guard data.language == "ru", let local = shelf.first(where: { $0.id == book.id }) else { return book }
+        return local
+    }
+
+    func name(_ book: Series) -> String { localized(book).displayName(data.language) }
 
     var featured: [Series] {
         let webtoons = shelf.filter { $0.kind == "Manhwa" }.sorted { ($0.updated ?? "") > ($1.updated ?? "") }

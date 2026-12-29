@@ -7,6 +7,7 @@ def api(route, **params):
     r=requests.get("https://api.mangadex.org/"+route,params=params,timeout=18)
     r.raise_for_status()
     return r.json()['data']
+previous={b['id']:b for b in json.loads(out.read_bytes())} if out.exists() else {}
 books=[]
 for lang in ['ko','ja']:
     feed=api("chapter",**{'translatedLanguage[]':'ru','originalLanguage[]':lang,'limit':100,'order[publishAt]':'desc','contentRating[]':'safe','includeExternalUrl':0})
@@ -21,9 +22,10 @@ for lang in ['ko','ja']:
         names=a['title']
         names2={k:v for row in a['altTitles'] for k,v in row.items()}
         name=names.get('en') or names2.get('en') or next(iter(names.values()))
-        books.append(dict(id=m['id'],title=name,alias=names2.get('ru',''),kind='Manhwa' if lang=='ko' else 'Manga',
+        books.append(dict(id=m['id'],title=name,alias=names.get('ru') or names2.get('ru') or previous.get(m['id'],{}).get('alias',''),kind='Manhwa' if lang=='ko' else 'Manga',
             cover=f"https://uploads.mangadex.org/covers/{m['id']}/{file}.512.jpg",
             synopsis=(a['description'].get('en') or a['description'].get('ru') or '').split('---')[0][:750].strip(),
+            synopsisRU=previous.get(m['id'],{}).get('synopsisRU') or (a['description'].get('ru') or '').split('---')[0][:750].strip(),
             genres=[g['attributes']['name']['en'] for g in a['tags'] if g['attributes']['group']=='genre'][:3],
             latest=c['chapter'] or 'One-shot', updated=c['publishAt']))
 if len(books)<6: raise ValueError('Insufficient releases')
