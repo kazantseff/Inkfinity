@@ -17,6 +17,15 @@
       "tintColor": "A6E9FF",
       "versions": [
         {
+          "version": "0.1.5",
+          "buildVersion": "6",
+          "date": "2026-12-29",
+          "localizedDescription": "Show the full public MangaPoisk chapter list and use consistent Russian names for related series when MangaDex offers multiple translations.",
+          "downloadURL": "https://github.com/kazantseff/Inkfinity/releases/download/v0.1.5/Inkfinity.ipa",
+          "size": 943810,
+          "minOSVersion": "26.0"
+        },
+        {
           "version": "0.1.4",
           "buildVersion": "5",
           "date": "2026-12-29",
