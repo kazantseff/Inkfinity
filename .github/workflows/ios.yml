@@ -22,3 +22,28 @@ jobs:
           if-no-files-found: error
           retention-days: 1
       - run: bash Scripts/ios.sh test
+      - name: Export the synthetic Discover layout
+        if: always()
+        continue-on-error: true
+        run: |
+          for result in work/DerivedData/Logs/Test/*.xcresult; do
+            test -d "$result" || continue
+            xcrun xcresulttool export attachments --path "$result" --output-path work/test-images
+            python3 - <<'PY'
+          import json, pathlib, shutil
+          root = pathlib.Path("work/test-images")
+          for test in json.loads((root / "manifest.json").read_bytes()):
+              for item in test.get("attachments", []):
+                  if "Discovery-layout" in item.get("suggestedHumanReadableName", ""):
+                      source = root / pathlib.Path(item["exportedFileName"]).name
+                      shutil.copyfile(source, "work/Discovery-layout.png")
+          PY
+            break
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Discovery-layout
+          path: work/Discovery-layout.png
+          if-no-files-found: ignore
+          retention-days: 1
