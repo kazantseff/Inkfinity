@@ -287,9 +287,9 @@ final class Library {
         }
         if fs.fileExists(atPath: target.path) { try fs.removeItem(at: target) }
         try fs.moveItem(at: temp, to: target)
-        var saved = item
-        saved.chapter.count = urls.count
-        data.downloaded.insert(saved, at: 0)
+        var chapter = item.chapter
+        chapter.count = urls.count
+        data.downloaded.insert(Download(book: item.book, chapter: chapter, language: item.language), at: 0)
         if saveFailed {
             data.downloaded.removeFirst()
             try fs.removeItem(at: target)
