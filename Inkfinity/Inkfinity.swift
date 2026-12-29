@@ -23,6 +23,7 @@ struct Root: View {
     var body: some View {
         TabView {
             Tab("Home", systemImage: "house") { NavigationStack { Home() } }
+            Tab("Discover", systemImage: "safari") { NavigationStack { DiscoverView() } }
             Tab("Picks", systemImage: "sparkles") { NavigationStack { PicksView() } }
             Tab("Library", systemImage: "books.vertical") { NavigationStack { CollectionView() } }
             Tab("Search", systemImage: "magnifyingglass", role: .search) { NavigationStack { SearchView() } }
@@ -171,8 +172,8 @@ struct Home: View {
                         }.padding(.horizontal, Ink.gutter).padding(.top, geo.safeAreaInsets.top + 6)
                     }
                     Shelf(name: "Continue reading", books: library.data.history)
-                    ForEach(["Manhwa","Manga"], id: \.self) { kind in
-                        Shelf(name: kind, books: library.shelf.filter { $0.kind == kind })
+                    ForEach([DiscoveryKind.manhwa, .manga], id: \.self) { kind in
+                        Shelf(name: kind.rawValue, books: library.shelf.filter { $0.kind == kind.rawValue }, discover: kind)
                     }
                     SourceCredit()
                 }.padding(.bottom, 32)
@@ -195,10 +196,14 @@ struct Shelf: View {
     @Environment(Library.self) private var library
     let name: String
     let books: [Series]
+    var discover: DiscoveryKind?
     var body: some View {
         if !books.isEmpty {
             VStack(spacing: 14) {
-                NavigationLink { ScrollView { BookGrid(books: books) }.navigationTitle(library.text(name)) } label: {
+                NavigationLink {
+                    if let discover { DiscoverView(kind: discover) }
+                    else { ScrollView { BookGrid(books: books) }.navigationTitle(library.text(name)) }
+                } label: {
                     HStack {
                         Text(library.text(name)).font(.title2.bold()).tracking(-0.6)
                         Spacer()
@@ -239,9 +244,14 @@ struct Tile: View {
 }
 struct BookGrid: View {
     let books: [Series]
+    var nearingEnd: (() -> Void)? = nil
     var body: some View {
         LazyVGrid(columns: [GridItem(.adaptive(minimum: 102), spacing: 12, alignment: .top)], spacing: 20) {
-            ForEach(books) { Tile(book: $0) }
+            ForEach(books) { book in
+                Tile(book: book).onAppear {
+                    if let nearingEnd, books.suffix(6).contains(where: { $0.id == book.id }) { nearingEnd() }
+                }
+            }
         }.padding(.horizontal, Ink.gutter)
     }
 }
