@@ -1,4 +1,6 @@
 import XCTest
+import SwiftUI
+import UIKit
 @testable import Inkfinity
 
 final class InkfinityTests: XCTestCase {
@@ -28,6 +30,72 @@ final class InkfinityTests: XCTestCase {
         XCTAssertEqual(Chapter.neighbor(in: list, index: 0, step: 1), 2)
         XCTAssertNil(Chapter.neighbor(in: list, index: 2, step: 1))
         XCTAssertNil(Chapter.neighbor(in: list, index: 0, step: -1))
+    }
+
+    func testPreviouslyPagedLibraryKeepsReadingPosition() throws {
+        var state = LibraryData()
+        state.toggle(title)
+        let chapter = Chapter(id: "first", number: "1", volume: nil, title: "", credit: "", count: 6)
+        state.marks[title.id] = ReadingMark(book: title, chapter: chapter, page: 3, language: "en", date: Date())
+        let encoded = try JSONEncoder().encode(state)
+        var legacy = try XCTUnwrap(JSONSerialization.jsonObject(with: encoded) as? [String: Any])
+        legacy["modes"] = [title.id: true]
+        let restored = try JSONDecoder().decode(LibraryData.self, from: JSONSerialization.data(withJSONObject: legacy))
+        XCTAssertEqual(restored.saved, [title])
+        XCTAssertEqual(restored.marks[title.id]?.page, 3)
+        XCTAssertEqual(restored.marks[title.id]?.chapter, chapter)
+        let updated = try JSONSerialization.jsonObject(with: JSONEncoder().encode(restored)) as? [String: Any]
+        XCTAssertNil(updated?["modes"])
+    }
+
+    @MainActor
+    func testReturningToPageReusesPixelsAndLayout() async throws {
+        let url = URL(fileURLWithPath: "/fixture/page.png")
+        let cache = ReaderPageCache()
+        let data = UIGraphicsImageRenderer(size: CGSize(width: 20, height: 80)).pngData { _ in }
+        let first = try await cache.page(url) { _ in data }
+        let second = try await cache.page(url) { _ in
+            XCTFail("Scrolling back should not fetch the same page again")
+            return data
+        }
+        XCTAssertTrue(first === second)
+        XCTAssertEqual(cache.aspectRatio(url), 0.25)
+        XCTAssertNil(cache.cached(url.appendingPathExtension("other")))
+    }
+
+    @MainActor
+    func testFailedPageCanRetry() async throws {
+        let url = URL(fileURLWithPath: "/fixture/retry.png")
+        let cache = ReaderPageCache()
+        do {
+            _ = try await cache.page(url) { _ in Data() }
+            XCTFail("Invalid page was accepted")
+        } catch Catalog.Failure.invalid {}
+        XCTAssertNil(cache.cached(url))
+        XCTAssertNil(cache.aspectRatio(url))
+        let data = UIGraphicsImageRenderer(size: CGSize(width: 32, height: 48)).pngData { _ in }
+        _ = try await cache.page(url) { _ in data }
+        XCTAssertNotNil(cache.cached(url))
+    }
+
+    @MainActor
+    func testShowingPageDoesNotRestartLoader() async throws {
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".png")
+        let data = UIGraphicsImageRenderer(size: CGSize(width: 64, height: 128)).pngData { _ in }
+        try data.write(to: file)
+        defer { window.isHidden = true; try? FileManager.default.removeItem(at: file) }
+        let cache = ReaderPageCache()
+        var completions = 0
+        let view = ReaderImage(url: file, number: 1, cache: cache) { completions += 1 }
+        window.rootViewController = UIHostingController(rootView: view)
+        window.isHidden = false
+        for _ in 0..<100 where completions == 0 { try await Task.sleep(for: .milliseconds(20)) }
+        // Allow several more render passes after the progress view is replaced.
+        try await Task.sleep(for: .milliseconds(300))
+        XCTAssertEqual(completions, 1)
+        XCTAssertNotNil(cache.cached(file))
     }
 
     func testSourceScopeAndLazyPages() throws {

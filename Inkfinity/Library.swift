@@ -69,7 +69,6 @@ struct LibraryData: Codable {
     var saved: [Series] = []
     var marks: [String: ReadingMark] = [:]
     var downloaded: [Download] = []
-    var modes: [String: Bool] = [:]
     var language = "ru"
     var history: [Series] { marks.values.sorted { $0.date > $1.date }.map(\.book) }
 

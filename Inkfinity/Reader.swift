@@ -1,5 +1,4 @@
 import SwiftUI
-import ImageIO
 
 struct Reader: View {
     @Environment(Library.self) private var library
@@ -11,13 +10,12 @@ struct Reader: View {
     @State private var page = 0
     @State private var scrollID: Int?
     @State private var urls: [URL] = []
-    @State private var paged = false
     @State private var visible = true
     @State private var message: String?
     @State private var attempt = 0
     @State private var loaded: Set<Int> = []
-    @State private var initialized = false
     @State private var loadedChapterID: String?
+    @State private var pageCache = ReaderPageCache()
     init(book: Series, chapters: [Chapter], index: Int, language: String) {
         self.book = book
         self.language = language
@@ -40,18 +38,8 @@ struct Reader: View {
                 }
             } else if urls.isEmpty {
                 ProgressView()
-            } else if paged {
-                TabView(selection: $page) {
-                    ForEach(urls.indices, id: \.self) { i in
-                        pageView(i).frame(maxWidth: .infinity, maxHeight: .infinity)
-                            .environment(\.layoutDirection, .leftToRight).tag(i)
-                    }
-                }
-                .tabViewStyle(.page(indexDisplayMode: .never))
-                .environment(\.layoutDirection, .rightToLeft)
-                .ignoresSafeArea()
             } else {
-                ScrollView {
+                ScrollView(.vertical) {
                     LazyVStack(spacing: 0) {
                         ForEach(urls.indices, id: \.self) { i in pageView(i).id(i) }
                         VStack(spacing: 16) {
@@ -68,6 +56,7 @@ struct Reader: View {
                 .onChange(of: scrollID) { _, id in
                     if let id, urls.indices.contains(id) { page = id }
                 }
+                .id(loadedChapterID)
             }
             if visible || urls.isEmpty {
                 chrome.transition(.opacity)
@@ -82,9 +71,8 @@ struct Reader: View {
     }
 
     private func pageView(_ i: Int) -> some View {
-        ReaderImage(url: urls[i], number: i + 1) {
-            loaded.insert(i)
-            if i == page { remember() }
+        ReaderImage(url: urls[i], number: i + 1, cache: pageCache) {
+            if loaded.insert(i).inserted && i == page { remember() }
         }
         .contentShape(Rectangle())
         .onTapGesture { withAnimation(.easeOut(duration: 0.18)) { visible.toggle() } }
@@ -101,14 +89,7 @@ struct Reader: View {
                     Text(chapter.label).font(.caption).lineLimit(1)
                 }.padding(.horizontal, 16).padding(.vertical, 8).glassEffect()
                 Spacer()
-                Button {
-                    if paged { scrollID = page }
-                    paged.toggle()
-                    library.data.modes[book.id] = paged
-                } label: {
-                    Image(systemName: paged ? "scroll" : "book.pages").frame(width: 44, height: 44)
-                }.glassEffect(.regular.interactive(), in: .circle)
-                    .accessibilityLabel(paged ? "Scroll vertically" : "Turn pages right to left")
+                Color.clear.frame(width: 44, height: 44).allowsHitTesting(false)
             }
             Spacer()
             if !urls.isEmpty {
@@ -120,7 +101,7 @@ struct Reader: View {
                         }.disabled(prior == nil).accessibilityLabel("Previous chapter")
                         Slider(value: Binding(get: { Double(page) }, set: {
                             page = Int($0)
-                            if !paged { scrollID = page }
+                            scrollID = page
                         }), in: 0...Double(max(1, urls.count - 1)), step: 1)
                         .disabled(urls.count == 1).accessibilityLabel("Page")
                         Text("\(page + 1) / \(urls.count)").font(.caption.bold()).monospacedDigit()
@@ -146,14 +127,11 @@ struct Reader: View {
         let mark = library.data.marks[book.id]
         let resume = mark?.chapter.id == target.id ? mark?.page ?? 0 : 0
         loadedChapterID = nil
+        pageCache = ReaderPageCache()
         urls = []
         loaded = []
         visible = true
         message = nil
-        if !initialized {
-            paged = library.data.modes[book.id] ?? (book.kind == "Manga")
-            initialized = true
-        }
         do {
             let pages: [URL]
             if let local = book.pages {
@@ -180,34 +158,72 @@ struct Reader: View {
     }
 }
 
-private struct ReaderImage: View {
+/// Keep recent pages warm without retaining a whole chapter of decoded images.
+/// Remember layout even if iOS evicts the pixels under memory pressure.
+@MainActor
+final class ReaderPageCache {
+    private let images = NSCache<NSURL, UIImage>()
+    private var ratios: [URL: CGFloat] = [:]
+
+    init() {
+        images.totalCostLimit = 64 * 1024 * 1024
+        images.countLimit = 12
+    }
+
+    func cached(_ url: URL) -> UIImage? { images.object(forKey: url as NSURL) }
+    func aspectRatio(_ url: URL) -> CGFloat? { ratios[url] }
+
+    func page(_ url: URL, fetch: (URL) async throws -> Data = Catalog.image) async throws -> UIImage {
+        if let image = cached(url) { return image }
+        let bytes = try await fetch(url)
+        try Task.checkCancellation()
+        guard let image = UIImage(data: bytes), image.size.height > 0 else { throw Catalog.Failure.invalid }
+        ratios[url] = image.size.width / image.size.height
+        if let pixels = image.cgImage {
+            images.setObject(image, forKey: url as NSURL, cost: pixels.bytesPerRow * pixels.height)
+        }
+        return image
+    }
+}
+
+struct ReaderImage: View {
     let url: URL
     let number: Int
+    let cache: ReaderPageCache
     var ready: () -> Void
     @State private var image: UIImage?
     @State private var failed = false
     @State private var revision = 0
     var body: some View {
-        Group {
-            if let image {
+        // Attach the load and disappearance handlers to one stable container.
+        // Replacing a spinner with its image must not tear down the loader.
+        ZStack {
+            if let image = image ?? cache.cached(url) {
                 Image(uiImage: image).resizable().scaledToFit().frame(maxWidth: .infinity)
                     .accessibilityLabel("Page \(number)")
-            } else if failed {
-                Button("Retry page \(number)") { revision += 1 }
-                    .buttonStyle(.glass).frame(maxWidth: .infinity, minHeight: 240)
             } else {
-                ProgressView().frame(maxWidth: .infinity, minHeight: 420)
+                if let ratio = cache.aspectRatio(url) {
+                    Color.clear.aspectRatio(ratio, contentMode: .fit)
+                } else {
+                    Color.clear.frame(height: 420)
+                }
+                if failed {
+                    Button("Retry page \(number)") { revision += 1 }.buttonStyle(.glass)
+                } else {
+                    ProgressView()
+                }
             }
         }
         .task(id: url.absoluteString + "#" + String(revision)) {
             failed = false
             do {
-                let bytes = try await Catalog.image(url)
+                let decoded = try await cache.page(url)
                 try Task.checkCancellation()
-                guard let decoded = UIImage(data: bytes) else { throw Catalog.Failure.invalid }
                 image = decoded
                 ready()
-            } catch { failed = !Task.isCancelled }
+            } catch {
+                if !Task.isCancelled { failed = true }
+            }
         }
         .onDisappear { image = nil }
     }
