@@ -4,7 +4,7 @@ import UIKit
 @testable import Inkfinity
 
 final class InkfinityTests: XCTestCase {
-    let title = Series(id: "test", title: "Test Shelf", alias: "ÐŸÐ¾Ð»ÐºÐ°", kind: "Manga",
+    let title = Series(id: "test", title: "Test Shelf", alias: "Полка", kind: "Manga",
                        cover: "", synopsis: "", genres: [])
     let provider = SourceLink(name: "Fixture", url: URL(string: "https://example.test/")!, adapter: "buff")
 
@@ -39,7 +39,7 @@ final class InkfinityTests: XCTestCase {
         XCTAssertEqual(restored.saved, [title])
         XCTAssertEqual(restored.history, [title])
         XCTAssertEqual(restored.marks[title.id]?.fraction, 0.5)
-        XCTAssertTrue(title.matches("Ð¿Ð¾Ð»Ðº"))
+        XCTAssertTrue(title.matches("полк"))
         state.toggle(title)
         XCTAssertTrue(state.saved.isEmpty)
         XCTAssertEqual(state.history.count, 1)
