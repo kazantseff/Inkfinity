@@ -2,6 +2,18 @@ import Foundation
 
 /// Only public title, chapter and image URLs from the configured reader adapters.
 enum FreeEditions {
+    static func queries(_ book: Series, language: String) -> [String] {
+        let names = language == "ru" ? [book.alias, book.title] : book.catalogNames.filter {
+            $0.range(of: #"\p{Cyrillic}"#, options: .regularExpression) == nil
+        }
+        var seen = Set<String>()
+        return Array(names.filter { !$0.isEmpty && seen.insert($0.lowercased()).inserted }.prefix(3))
+    }
+
+    private static func key(_ name: String) -> String {
+        PickRequest.key(name.replacingOccurrences(of: "×", with: "x"))
+    }
+
     static func searchURL(_ title: String, site: SourceLink) -> URL? {
         guard var url = URLComponents(url: site.url, resolvingAgainstBaseURL: false) else { return nil }
         switch site.adapter {
@@ -22,14 +34,17 @@ enum FreeEditions {
             ? #"<a\s+href="([^"]+)"\s+class="cards__item"[^>]*>(?:(?!</a>).)*?class="cards__name">([^<]+)"#
             : #"<a\s+href="([^"]+)"\s+title="([^"]+)""#
         guard let regex = try? NSRegularExpression(pattern: pattern, options: [.dotMatchesLineSeparators, .caseInsensitive]) else { return [] }
-        let targets = Set(book.catalogNames.map(PickRequest.key).filter { !$0.isEmpty })
+        let targets = Set(book.catalogNames.map(key).filter { !$0.isEmpty })
         var seen = Set<URL>()
         return regex.matches(in: html, range: NSRange(html.startIndex..., in: html)).compactMap { match in
             guard let href = Range(match.range(at: 1), in: html), let title = Range(match.range(at: 2), in: html) else { return nil }
             let name = String(html[title]).replacingOccurrences(of: "&amp;", with: "&")
                 .replacingOccurrences(of: "&#8217;", with: "'").replacingOccurrences(of: "&#039;", with: "'")
                 .replacingOccurrences(of: "&quot;", with: "\"")
-            guard targets.contains(PickRequest.key(name)),
+            // Some listings repeat the same title twice with different spacing.
+            let parts = name.components(separatedBy: ",").map(key)
+            let repeated = parts.count == 2 && parts[0] == parts[1] && targets.contains(parts[0])
+            guard targets.contains(key(name)) || repeated,
                   let link = URL(string: String(html[href]), relativeTo: site.url)?.absoluteURL,
                   let page = SourcePage(link.absoluteString, sites: [site]),
                   page.chapterURL == nil, seen.insert(page.seriesURL).inserted else { return nil }
@@ -43,9 +58,9 @@ enum FreeEditions {
         var tried = Set<URL>()
         var partial: [Chapter] = []
         var failed = false
-        let queries = language == "ru" ? [book.alias, book.title] : [book.title]
+        let terms = queries(book, language: language)
         for site in sites where site.language == language {
-            for query in queries where !query.isEmpty {
+            for query in terms {
                 try Task.checkCancellation()
                 guard let url = searchURL(query, site: site), tried.insert(url).inserted else { continue }
                 let results: [SourcePage]

@@ -8,6 +8,16 @@ final class FreeEditionTests: XCTestCase {
     let ru = SourceLink(name: "RU", url: URL(string: "https://russian.test/")!, adapter: "poisk", language: "ru")
     let other = SourceLink(name: "Second", url: URL(string: "https://second.test/")!, adapter: "buff", language: "ru")
 
+    func testAlternateQueriesAndRepeatedNames() {
+        XCTAssertEqual(FreeEditions.queries(book, language: "en"), ["Test Run", "Other Name"])
+        XCTAssertEqual(FreeEditions.queries(book, language: "ru"), ["Пример", "Test Run"])
+        let html = """
+        <a href="/manga/wrong/" title="Test Run, A Sequel">
+        <a href="/manga/correct/" title="Test Run, testrun">
+        """
+        XCTAssertEqual(FreeEditions.matches(html, site: en, book: book).map(\.seriesURL.lastPathComponent), ["correct"])
+    }
+
     func testEnglishFallbackFiltersSeriesAndImages() async throws {
         let series = "https://english.test/manga/test/"
         var checked = [URL]()

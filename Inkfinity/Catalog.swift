@@ -125,7 +125,7 @@ enum Catalog {
                           cover: cover.map { "https://uploads.mangadex.org/covers/\(item.id)/\($0).512.jpg" } ?? "",
                           synopsis: synopsis.components(separatedBy: "---").first ?? "", genres: Array(genres.prefix(3)),
                           synopsisRU: a.description["ru"]?.components(separatedBy: "---").first,
-                          alternativeNames: a.altTitles.flatMap { names in
+                          alternativeNames: ([a.title] + a.altTitles).flatMap { names in
                               ["en", "ru", "ja-ro", "ko-ro"].compactMap { names[$0] }
                           })
         }
