@@ -4,7 +4,7 @@ import SwiftUI
 struct Series: Codable, Identifiable, Hashable {
     let id: String
     let title: String
-    let alias: String
+    var alias: String
     let kind: String
     let cover: String
     let synopsis: String
@@ -69,7 +69,7 @@ struct Chapter: Codable, Identifiable, Hashable {
 }
 
 struct ReadingMark: Codable {
-    let book: Series
+    var book: Series
     let chapter: Chapter
     let page: Int
     let language: String
@@ -78,7 +78,7 @@ struct ReadingMark: Codable {
 }
 
 struct Download: Codable, Identifiable {
-    let book: Series
+    var book: Series
     let chapter: Chapter
     let language: String
     var id: String { chapter.id }
@@ -91,6 +91,22 @@ struct LibraryData: Codable {
     var language = "ru"
     var picks: PickProfile?
     var history: [Series] { marks.values.sorted { $0.date > $1.date }.map(\.book) }
+
+    // Refresh saved copies from live results without sending reading history to the catalog.
+    mutating func refreshAliases(from results: [Series]) -> Bool {
+        var changed = false
+        let aliases = Dictionary(results.filter { $0.link == nil && !$0.alias.isEmpty }.map { ($0.id, $0.alias) },
+                                 uniquingKeysWith: { first, _ in first })
+        func update(_ book: inout Series) {
+            guard let alias = aliases[book.id], book.alias != alias else { return }
+            book.alias = alias
+            changed = true
+        }
+        for i in saved.indices { update(&saved[i]) }
+        for key in aliases.keys where marks[key] != nil { update(&marks[key]!.book) }
+        for i in downloaded.indices { update(&downloaded[i].book) }
+        return changed
+    }
 
     mutating func removeBundledTitles() {
         saved.removeAll { $0.pages != nil }
@@ -142,8 +158,14 @@ final class Library {
         return bundle.localizedString(forKey: key, value: key, table: nil)
     }
 
+    func refreshAliases(from results: [Series]) {
+        var updated = data
+        if updated.refreshAliases(from: results) { data = updated }
+    }
+
     func localized(_ book: Series) -> Series {
-        guard data.language == "ru", let local = shelf.first(where: { $0.id == book.id }) else { return book }
+        guard data.language == "ru", var local = shelf.first(where: { $0.id == book.id }) else { return book }
+        if !book.alias.isEmpty && book.alternativeNames?.contains(local.alias) == true { local.alias = book.alias }
         return local
     }
 

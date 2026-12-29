@@ -313,6 +313,7 @@ private struct DiscoveryGrid: View {
                 if results.offset == 0 { try await Task.sleep(for: .milliseconds(300)) }
                 let page = try await loadPage(query, results.offset)
                 try Task.checkCancellation()
+                library.refreshAliases(from: page.books)
                 results.append(page)
             } catch {
                 if Task.isCancelled { return }

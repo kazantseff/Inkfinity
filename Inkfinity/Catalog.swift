@@ -30,13 +30,42 @@ enum Catalog {
             let externalUrl: String?
         }
     }
-    private struct Relationship: Decodable {
+    struct Relationship: Decodable {
         let type: String
+        let related: String?
         let attributes: Details?
         struct Details: Decodable {
             let name: String?
             let fileName: String?
+            let title: [String:String]?
+            let altTitles: [[String:String]]?
         }
+    }
+
+    // Choose only an existing catalog translation. Prefer a complete related
+    // title over a partial word match, keeping catalog order on ties.
+    static func russianAlias(title: [String:String], alternatives: [[String:String]],
+                             relationships: [Relationship]) -> String {
+        if let primary = title["ru"], !primary.isEmpty { return primary }
+        let names = alternatives.compactMap { $0["ru"] }.filter { !$0.isEmpty }
+        guard names.count > 1 else { return names.first ?? "" }
+        func words(_ name: String) -> [Substring] {
+            name.lowercased().split { !$0.isLetter && !$0.isNumber }
+        }
+        let family = ["prequel", "main_story", "same_franchise", "sequel", "side_story", "spin_off"]
+        var best = names[0]
+        var length = 0
+        for relation in relationships where relation.type == "manga" && family.contains(relation.related ?? "") {
+            guard let details = relation.attributes,
+                  let base = details.title?["ru"] ?? details.altTitles?.compactMap({ $0["ru"] }).first else { continue }
+            let root = words(base)
+            guard root.count > length else { continue }
+            if let match = names.first(where: { words($0).starts(with: root) }) {
+                best = match
+                length = root.count
+            }
+        }
+        return best
     }
     private struct SearchResult: Decodable {
         let data: [Item]
@@ -111,12 +140,12 @@ enum Catalog {
 
     private static func listing(_ parameters: [(String,String)]) async throws -> DiscoveryPage {
         let result: SearchResult = try await get("manga", parameters + [
-            ("contentRating[]","safe"), ("contentRating[]","suggestive"), ("includes[]","cover_art")
+            ("contentRating[]","safe"), ("contentRating[]","suggestive"), ("includes[]","cover_art"), ("includes[]","manga")
         ])
         let books = result.data.map { item in
             let a = item.attributes
             let cover = item.relationships.first { $0.type == "cover_art" }?.attributes?.fileName
-            let alias = a.title["ru"] ?? a.altTitles.compactMap { $0["ru"] }.first ?? ""
+            let alias = russianAlias(title: a.title, alternatives: a.altTitles, relationships: item.relationships)
             let name = a.title["en"] ?? a.altTitles.compactMap { $0["en"] }.first ?? a.title.values.first ?? alias
             let genres = a.tags.filter { $0.attributes.group == "genre" }.compactMap { $0.attributes.name["en"] }
             let synopsis = a.description["en"] ?? a.description["ru"] ?? ""
