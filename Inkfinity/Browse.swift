@@ -60,7 +60,7 @@ struct SearchView: View {
     @State private var fetching = false
     @State private var error: String?
     var results: [Series] {
-        let local = (library.shelf + [library.sample].compactMap { $0 }).filter { $0.matches(term) }
+        let local = library.shelf.filter { $0.matches(term) }
         var seen = Set<String>()
         return (online + local).filter { (filter == "All" || $0.kind == filter) && seen.insert($0.id).inserted }
     }
@@ -153,7 +153,7 @@ struct TitleView: View {
                             Button(expanded ? "Show less" : "Show more") { expanded.toggle() }
                         }
                     }
-                    if book.pages == nil && book.link == nil { SourceCredit() }
+                    if book.link == nil { SourceCredit() }
                     HStack {
                         Text("Chapters").font(.title2.bold())
                         Spacer()
@@ -174,7 +174,7 @@ struct TitleView: View {
         }
         .background(Ink.base).ignoresSafeArea(edges: .top)
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar { if book.pages == nil && book.link == nil { ToolbarItem(placement: .topBarTrailing) { LanguageButton() } } }
+        .toolbar { if book.link == nil { ToolbarItem(placement: .topBarTrailing) { LanguageButton() } } }
         .task(id: library.data.language + String(revision)) {
             loading = true
             error = nil
@@ -225,7 +225,7 @@ struct TitleView: View {
                     if c.count > 0 { Text("\(c.count) pp.").font(.caption).foregroundStyle(.secondary) }
                 }.frame(minHeight: 52).contentShape(Rectangle())
             }.buttonStyle(.plain)
-            if book.pages == nil && book.link == nil {
+            if book.link == nil {
                 if library.activeDownload == c.id {
                     ProgressView(value: library.progress).progressViewStyle(.circular).frame(width: 44)
                 } else if library.data.downloaded.contains(where: { $0.id == c.id }) {

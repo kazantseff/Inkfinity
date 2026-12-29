@@ -23,6 +23,22 @@ final class InkfinityTests: XCTestCase {
         XCTAssertEqual(state.history.count, 1)
     }
 
+    func testRemovingRetiredBundlePreservesCatalogHistory() throws {
+        var state = LibraryData()
+        let retired = Series(id: "old", title: "Test", alias: "", kind: "Fixture", cover: "",
+                             synopsis: "", genres: [], pages: ["asset.jpg"])
+        for book in [title, retired] {
+            state.toggle(book)
+            let chapter = Chapter(id: book.id, number: "1", volume: nil, title: "", credit: "", count: 2)
+            state.marks[book.id] = ReadingMark(book: book, chapter: chapter, page: 1, language: "ru", date: Date())
+        }
+        var restored = try JSONDecoder().decode(LibraryData.self, from: JSONEncoder().encode(state))
+        restored.removeBundledTitles()
+        XCTAssertEqual(restored.saved, [title])
+        XCTAssertEqual(restored.history, [title])
+        XCTAssertEqual(restored.marks[title.id]?.page, 1)
+    }
+
     func testNavigationSkipsAlternateTranslations() {
         let list = ["1", "1", "2"].enumerated().map {
             Chapter(id: String($0.offset), number: $0.element, volume: "1", title: "", credit: "", count: 2)
