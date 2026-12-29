@@ -33,7 +33,7 @@ struct Reader: View {
             if let message {
                 ContentUnavailableView {
                     Label("Couldn’t open chapter", systemImage: "book.closed")
-                } description: { Text(message) } actions: {
+                } description: { Text(library.text(message)) } actions: {
                     Button("Retry") { attempt += 1 }.buttonStyle(.glass)
                 }
             } else if urls.isEmpty {
@@ -43,7 +43,7 @@ struct Reader: View {
                     LazyVStack(spacing: 0) {
                         ForEach(urls.indices, id: \.self) { i in pageView(i).id(i) }
                         VStack(spacing: 16) {
-                            Text(chapter.credit).font(.footnote).foregroundStyle(.secondary)
+                            Text(library.text(chapter.credit)).font(.footnote).foregroundStyle(.secondary)
                             Text("End of chapter").font(.title2.bold())
                             if let next { Button("Next chapter") { index = next }.buttonStyle(.glassProminent) }
                             else { Button("Back to title") { dismiss() }.buttonStyle(.glass) }
@@ -85,8 +85,8 @@ struct Reader: View {
                     .glassEffect(.regular.interactive(), in: .circle).accessibilityLabel("Close reader")
                 Spacer()
                 VStack(spacing: 2) {
-                    Text(book.title).font(.subheadline.bold()).lineLimit(1)
-                    Text(chapter.label).font(.caption).lineLimit(1)
+                    Text(library.name(book)).font(.subheadline.bold()).lineLimit(1)
+                    Text(chapter.label(library.data.language)).font(.caption).lineLimit(1)
                 }.padding(.horizontal, 16).padding(.vertical, 8).glassEffect()
                 Spacer()
                 Color.clear.frame(width: 44, height: 44).allowsHitTesting(false)
@@ -94,7 +94,7 @@ struct Reader: View {
             Spacer()
             if !urls.isEmpty {
                 VStack(spacing: 2) {
-                    Text(chapter.credit).font(.caption).lineLimit(1)
+                    Text(library.text(chapter.credit)).font(.caption).lineLimit(1)
                     HStack {
                         Button { if let prior { index = prior } } label: {
                             Image(systemName: "chevron.left").frame(width: 44, height: 44)

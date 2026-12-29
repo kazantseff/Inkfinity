@@ -5,7 +5,8 @@ struct InkfinityApp: App {
     @State private var library = Library()
     var body: some Scene {
         WindowGroup {
-            Root().environment(library).preferredColorScheme(.dark)
+            Root().environment(library)
+                .environment(\.locale, Locale(identifier: library.data.language)).preferredColorScheme(.dark)
         }
     }
 }
@@ -30,7 +31,7 @@ struct Root: View {
         .tint(Ink.ice)
         .alert("Inkfinity", isPresented: Binding(get: { library.problem != nil }, set: { if !$0 { library.problem = nil } })) {
             Button("OK") { library.problem = nil }
-        } message: { Text(library.problem ?? "") }
+        } message: { Text(library.text(library.problem ?? "")) }
     }
 }
 
@@ -62,7 +63,7 @@ struct SaveButton: View {
                 .foregroundStyle(saved ? Ink.ice : .white).frame(width: 48, height: 48)
         }
         .glassEffect(.regular.interactive(), in: .circle)
-        .accessibilityLabel(saved ? "Remove from library" : "Save to library")
+        .accessibilityLabel(Text(library.text(saved ? "Remove from library" : "Save to library")))
         .sensoryFeedback(.selection, trigger: saved)
     }
 }
@@ -73,7 +74,7 @@ struct LanguageButton: View {
         Menu {
             ForEach(["ru", "en"], id: \.self) { code in
                 Button { library.data.language = code } label: {
-                    Label(code == "ru" ? "Russian" : "English", systemImage: library.data.language == code ? "checkmark" : "globe")
+                    Label(code == "ru" ? "Русский" : "English", systemImage: library.data.language == code ? "checkmark" : "globe")
                 }
             }
         } label: {
@@ -96,20 +97,20 @@ struct Feature: View {
             Spacer(minLength: 125)
             HStack(spacing: 8) {
                 Capsule().fill(Ink.ice).frame(width: 20, height: 2)
-                Text((book.credit ?? (detail ? "\(book.kind) · MangaDex" : "Spotlight · \(book.kind)")).uppercased())
+                Text((book.credit ?? (detail ? library.text(book.kind) + " · MangaDex" : library.text("Spotlight") + " · " + library.text(book.kind))).uppercased())
                     .font(.caption.bold()).tracking(1.45)
             }
             Button { onTitle?() } label: {
-                let parts = book.title.components(separatedBy: ": ")
-                let heading = parts.count == 2 ? Text(parts[0] + ":\n") + Text(parts[1]).italic() : Text(book.title)
+                let parts = library.name(book).components(separatedBy: ": ")
+                let heading = parts.count == 2 ? Text(parts[0] + ":\n") + Text(parts[1]).italic() : Text(library.name(book))
                 heading.font(.system(size: detail ? 42 : 50, weight: .medium, design: .serif))
                     .tracking(-1.6).lineLimit(detail ? nil : 3).minimumScaleFactor(0.64)
                     .multilineTextAlignment(.leading).shadow(radius: 9)
             }.buttonStyle(.plain).allowsHitTesting(!detail)
-            Text(book.genres.joined(separator: "   ·   ")).font(.subheadline.weight(.medium))
+            Text(book.genres.map(library.text).joined(separator: "   ·   ")).font(.subheadline.weight(.medium))
             HStack(spacing: 12) {
                 Button(action: onRead) {
-                    Label(library.data.marks[book.id] == nil ? "Read now" : "Resume", systemImage: "book")
+                    Label(library.text(library.data.marks[book.id] == nil ? "Read now" : "Resume"), systemImage: "book")
                         .font(.headline).foregroundStyle(.black).padding(.horizontal, 24)
                         .frame(height: 48).background(Ink.paper, in: Capsule())
                 }.disabled(busy).opacity(busy ? 0.55 : 1)
@@ -191,14 +192,15 @@ struct SourceCredit: View {
 }
 
 struct Shelf: View {
+    @Environment(Library.self) private var library
     let name: String
     let books: [Series]
     var body: some View {
         if !books.isEmpty {
             VStack(spacing: 14) {
-                NavigationLink { ScrollView { BookGrid(books: books) }.navigationTitle(name) } label: {
+                NavigationLink { ScrollView { BookGrid(books: books) }.navigationTitle(library.text(name)) } label: {
                     HStack {
-                        Text(name).font(.title2.bold()).tracking(-0.6)
+                        Text(library.text(name)).font(.title2.bold()).tracking(-0.6)
                         Spacer()
                         Text("See all").font(.subheadline).foregroundStyle(.secondary)
                     }.padding(.horizontal, Ink.gutter)
@@ -225,11 +227,11 @@ struct Tile: View {
                             ProgressView(value: mark.fraction).tint(Ink.ice)
                         }
                     }.clipShape(.rect(cornerRadius: 15)).padding(.bottom, 4)
-                Text(book.title).font(.subheadline.bold()).lineLimit(2).multilineTextAlignment(.leading)
+                Text(library.name(book)).font(.subheadline.bold()).lineLimit(2).multilineTextAlignment(.leading)
                 if let mark = library.data.marks[book.id] {
-                    Text("Ch. \(mark.chapter.number) · p. \(mark.page + 1)").font(.caption).foregroundStyle(.secondary)
+                    Text(library.text("Ch.") + " \(mark.chapter.number) · " + library.text("p.") + " \(mark.page + 1)").font(.caption).foregroundStyle(.secondary)
                 } else {
-                    Text(book.latest.map { "Ch. " + $0 } ?? book.kind).font(.caption).foregroundStyle(.secondary)
+                    Text(book.latest.map { library.text("Ch.") + " " + library.text($0) } ?? library.text(book.kind)).font(.caption).foregroundStyle(.secondary)
                 }
             }
         }.buttonStyle(.plain)

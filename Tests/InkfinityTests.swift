@@ -4,9 +4,31 @@ import UIKit
 @testable import Inkfinity
 
 final class InkfinityTests: XCTestCase {
-    let title = Series(id: "test", title: "Test Shelf", alias: "Полка", kind: "Manga",
+    let title = Series(id: "test", title: "Test Shelf", alias: "ÐŸÐ¾Ð»ÐºÐ°", kind: "Manga",
                        cover: "", synopsis: "", genres: [])
     let provider = SourceLink(name: "Fixture", url: URL(string: "https://example.test/")!, adapter: "buff")
+
+    func testSwitchLanguageAndMissingTranslation() {
+        var bilingual = title
+        bilingual.synopsisRU = "Описание"
+        XCTAssertEqual(bilingual.displayName("ru"), title.alias)
+        XCTAssertEqual(bilingual.displayName("en"), title.title)
+        XCTAssertEqual(bilingual.displaySynopsis("ru"), "Описание")
+        XCTAssertEqual(bilingual.displaySynopsis("en"), title.synopsis)
+        let untranslated = Series(id: "fixture", title: "Test", alias: "", kind: "Manga",
+                                  cover: "", synopsis: "Example", genres: [])
+        XCTAssertEqual(untranslated.displayName("ru"), untranslated.title)
+        XCTAssertEqual(untranslated.displaySynopsis("ru"), untranslated.synopsis)
+        let chapter = Chapter(id: "test", number: "2", volume: nil, title: "", credit: "", count: 3)
+        XCTAssertEqual(chapter.label("ru"), "Глава 2")
+        XCTAssertEqual(chapter.label("en"), "Chapter 2")
+    }
+
+    func testRussianInterfaceResource() throws {
+        let path = try XCTUnwrap(Bundle.main.path(forResource: "ru", ofType: "lproj"))
+        let bundle = try XCTUnwrap(Bundle(path: path))
+        XCTAssertEqual(bundle.localizedString(forKey: "Read now", value: nil, table: nil), "Читать")
+    }
 
     func testLibraryRoundTrip() throws {
         var state = LibraryData()
@@ -17,7 +39,7 @@ final class InkfinityTests: XCTestCase {
         XCTAssertEqual(restored.saved, [title])
         XCTAssertEqual(restored.history, [title])
         XCTAssertEqual(restored.marks[title.id]?.fraction, 0.5)
-        XCTAssertTrue(title.matches("полк"))
+        XCTAssertTrue(title.matches("Ð¿Ð¾Ð»Ðº"))
         state.toggle(title)
         XCTAssertTrue(state.saved.isEmpty)
         XCTAssertEqual(state.history.count, 1)

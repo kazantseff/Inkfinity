@@ -6,7 +6,7 @@ struct CollectionView: View {
     var body: some View {
         ScrollView {
             Picker("Shelf", selection: $segment) {
-                ForEach(["Saved", "History", "Downloads"], id: \.self) { Text($0) }
+                ForEach(["Saved", "History", "Downloads"], id: \.self) { Text(library.text($0)) }
             }.pickerStyle(.segmented).padding(20)
             if segment == "Downloads" {
                 if library.data.downloaded.isEmpty {
@@ -21,8 +21,8 @@ struct CollectionView: View {
                             HStack {
                                 Artwork(book: item.book).frame(width: 56, height: 78).clipShape(.rect(cornerRadius: 9))
                                 VStack(alignment: .leading) {
-                                    Text(item.book.title).bold().lineLimit(2)
-                                    Text(item.chapter.label).font(.footnote).foregroundStyle(.secondary)
+                                    Text(library.name(item.book)).bold().lineLimit(2)
+                                    Text(item.chapter.label(library.data.language)).font(.footnote).foregroundStyle(.secondary)
                                 }.multilineTextAlignment(.leading)
                                 Spacer()
                             }
@@ -35,9 +35,9 @@ struct CollectionView: View {
             } else {
                 let books = segment == "Saved" ? library.data.saved : library.data.history
                 if books.isEmpty {
-                    ContentUnavailableView(segment == "Saved" ? "Your shelf is empty" : "No history yet",
+                    ContentUnavailableView(LocalizedStringKey(segment == "Saved" ? "Your shelf is empty" : "No history yet"),
                                            systemImage: "books.vertical",
-                                           description: Text(segment == "Saved" ? "Bookmark a title to save it here." : "Open a chapter to start reading."))
+                                           description: Text(library.text(segment == "Saved" ? "Bookmark a title to save it here." : "Open a chapter to start reading.")))
                 } else { BookGrid(books: books) }
             }
         }.background(Ink.base).navigationTitle("Library")
@@ -67,10 +67,10 @@ struct SearchView: View {
     var body: some View {
         ScrollView {
             Picker("Type", selection: $filter) {
-                ForEach(["All","Manga","Manhwa"], id: \.self) { Text($0) }
+                ForEach(["All","Manga","Manhwa"], id: \.self) { Text(library.text($0)) }
             }.pickerStyle(.segmented).padding(20)
             if fetching { ProgressView() }
-            if let error { Text(error).font(.subheadline).padding() }
+            if let error { Text(library.text(error)).font(.subheadline).padding() }
             if results.isEmpty && !fetching {
                 ContentUnavailableView.search(text: term)
             } else { BookGrid(books: results) }
@@ -146,22 +146,25 @@ struct TitleView: View {
                 Feature(book: book, detail: true, busy: chapters.isEmpty, onRead: { opening = startIndex })
                     .frame(minHeight: 425)
                 VStack(alignment: .leading, spacing: 14) {
-                    if !book.alias.isEmpty { Text(book.alias).font(.subheadline).foregroundStyle(.secondary) }
-                    if !book.synopsis.isEmpty {
-                        Text(book.synopsis).lineLimit(expanded ? nil : 3).lineSpacing(4)
-                        if book.synopsis.count > 110 {
-                            Button(expanded ? "Show less" : "Show more") { expanded.toggle() }
+                    let details = library.localized(book)
+                    let other = library.name(book) == book.title ? details.alias : book.title
+                    let synopsis = library.text(details.displaySynopsis(library.data.language))
+                    if !other.isEmpty && other != library.name(book) { Text(other).font(.subheadline).foregroundStyle(.secondary) }
+                    if !synopsis.isEmpty {
+                        Text(synopsis).lineLimit(expanded ? nil : 3).lineSpacing(4)
+                        if synopsis.count > 110 {
+                            Button(library.text(expanded ? "Show less" : "Show more")) { expanded.toggle() }
                         }
                     }
                     if book.link == nil { SourceCredit() }
                     HStack {
                         Text("Chapters").font(.title2.bold())
                         Spacer()
-                        Button(reversed ? "Newest first" : "Oldest first") { reversed.toggle() }.font(.subheadline)
+                        Button(library.text(reversed ? "Newest first" : "Oldest first")) { reversed.toggle() }.font(.subheadline)
                     }
                     if loading { ProgressView().frame(maxWidth: .infinity) }
                     if let error {
-                        Text(error).foregroundStyle(.secondary)
+                        Text(library.text(error)).foregroundStyle(.secondary)
                         Button("Retry") { revision += 1 }
                     } else if !loading && chapters.isEmpty {
                         Text("No readable chapters in this language. Try another translation.").foregroundStyle(.secondary)
@@ -180,10 +183,6 @@ struct TitleView: View {
             error = nil
             chapters = []
             let language = library.data.language
-            if !attempted && autoOpen, let resume = library.data.marks[book.id], resume.language != language {
-                library.data.language = resume.language
-                return
-            }
             do {
                 let rows = try await Catalog.chapters(book, language: language)
                 try Task.checkCancellation()
@@ -207,7 +206,7 @@ struct TitleView: View {
         }
         .alert("Download", isPresented: Binding(get: { library.problem != nil }, set: { if !$0 { library.problem = nil } })) {
             Button("OK") { library.problem = nil }
-        } message: { Text(library.problem ?? "") }
+        } message: { Text(library.text(library.problem ?? "")) }
     }
 
     private func chapterRow(_ i: Int) -> some View {
@@ -217,12 +216,12 @@ struct TitleView: View {
             Button { opening = i } label: {
                 HStack {
                     VStack(alignment: .leading, spacing: 5) {
-                        Text(c.label).bold().foregroundStyle(active ? Ink.ice : .white)
-                        Text([c.title,c.credit].filter { !$0.isEmpty }.joined(separator: " · "))
+                        Text(c.label(library.data.language)).bold().foregroundStyle(active ? Ink.ice : .white)
+                        Text([c.title,library.text(c.credit)].filter { !$0.isEmpty }.joined(separator: " · "))
                             .font(.footnote).foregroundStyle(.secondary)
                     }
                     Spacer()
-                    if c.count > 0 { Text("\(c.count) pp.").font(.caption).foregroundStyle(.secondary) }
+                    if c.count > 0 { Text("\(c.count) " + library.text("pp.")).font(.caption).foregroundStyle(.secondary) }
                 }.frame(minHeight: 52).contentShape(Rectangle())
             }.buttonStyle(.plain)
             if book.link == nil {

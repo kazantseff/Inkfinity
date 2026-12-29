@@ -83,7 +83,7 @@ struct PicksView: View {
         }
     }
 
-    private func local(_ text: String) -> String { text }
+    private func local(_ text: String) -> String { library.text(text) }
 
     private var usage: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -99,7 +99,7 @@ struct PicksView: View {
                 Button(registration.email.isEmpty ? "ChatGPT" : registration.email) { controller.signIn(registration) }
             }
             Button { controller.signIn() } label: {
-                Text(controller.registrations.isEmpty ? "Continue with ChatGPT" : "Use another account")
+                Text(local(controller.registrations.isEmpty ? "Continue with ChatGPT" : "Use another account"))
                     .font(.headline).frame(maxWidth: .infinity, minHeight: 40)
             }.buttonStyle(.borderedProminent).tint(.white).foregroundStyle(.black)
         }.disabled(controller.busy != nil)
@@ -120,7 +120,7 @@ struct PicksView: View {
                 Text("Manga").tag("Manga")
                 Text("Manhwa").tag("Manhwa")
             }.pickerStyle(.segmented)
-            TextField(controller.dialogue.isEmpty ? "What would you like to read?" : "Ask about these picks or request others",
+            TextField(local(controller.dialogue.isEmpty ? "What would you like to read?" : "Ask about these picks or request others"),
                       text: $controller.prompt, axis: .vertical)
                 .lineLimit(2...6).padding().background(.quaternary, in: .rect(cornerRadius: 16))
             Toggle("Include reading history and saved titles", isOn: Binding(
@@ -129,7 +129,7 @@ struct PicksView: View {
             modelPicker
             HStack {
                 Button { controller.submit(library) } label: {
-                    Label(controller.dialogue.isEmpty ? "Get picks" : "Follow up", systemImage: "sparkles")
+                    Label(local(controller.dialogue.isEmpty ? "Get picks" : "Follow up"), systemImage: "sparkles")
                         .frame(maxWidth: .infinity, minHeight: 36)
                 }.buttonStyle(.glassProminent)
                     .disabled(!controller.ready || controller.prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
@@ -148,7 +148,7 @@ struct PicksView: View {
                     HStack(alignment: .top, spacing: 14) {
                         Artwork(book: item.book).frame(width: 92, height: 134).clipShape(.rect(cornerRadius: 12))
                         VStack(alignment: .leading, spacing: 6) {
-                            Text("\(index + 1). \(item.book.title)").font(.headline)
+                            Text(verbatim: "\(index + 1). \(library.name(item.book))").font(.headline)
                             Text(item.pick.synopsis).font(.subheadline).foregroundStyle(.secondary)
                         }
                     }.frame(maxWidth: .infinity, alignment: .leading)
