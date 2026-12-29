@@ -8,6 +8,61 @@ final class FreeEditionTests: XCTestCase {
     let ru = SourceLink(name: "RU", url: URL(string: "https://russian.test/")!, adapter: "poisk", language: "ru")
     let other = SourceLink(name: "Second", url: URL(string: "https://second.test/")!, adapter: "buff", language: "ru")
 
+    private let overview = """
+    <a href="/manga/example?tab=chapters">Index</a>
+    <a href="/manga/example/chapter/1-0"><a href="/manga/example/chapter/2-4">
+    """
+
+    private func index(_ page: Int, _ links: [String]) -> String {
+        let state = #"{"props":{"chapters":{"meta":{"current_page":\#(page),"last_page":2}}}}"#
+        let encoded = state.replacingOccurrences(of: "\"", with: "&quot;")
+        return "<div data-page=\"\(encoded)\">" + links.map { "<a href=\"/manga/example/chapter/\($0)\">" }.joined()
+    }
+
+    func testPoiskCatalogFollowsWholeIndexBeforeVerifyingOpening() async throws {
+        var requests = [String]()
+        let rows = try await FreeEditions.find(book, language: "ru", sites: [ru], fetch: { url in
+            XCTAssertEqual(url.host, self.ru.url.host)
+            if url.path == "/search" { return #"<a href="/manga/example" title="Пример">"# }
+            requests.append(url.query ?? url.path)
+            switch url.query {
+            case "tab=chapters":
+                return self.index(1, ["2-4", "2-3", "1-2_extra"]) +
+                    #"<a href="/manga/wrong/chapter/1-7"><a href="https://other.test/manga/example/chapter/1-8">"#
+            case "tab=chapters&page=2": return self.index(2, ["1-2_extra", "1-1.5", "1-1", "1-0"])
+            default: return url.path == "/manga/example" ? self.overview : #"<img class="page-image" src="/pages/p.jpg">"#
+            }
+        }, verify: { XCTAssertEqual($0.lastPathComponent, "p.jpg") })
+        XCTAssertEqual(requests, ["/manga/example", "tab=chapters", "tab=chapters&page=2", "/manga/example/chapter/1-0"])
+        XCTAssertEqual(rows.map(\.number), ["0", "1", "1.5", "2", "3", "4"])
+        XCTAssertTrue(rows[3].id.hasSuffix("1-2_extra"))
+        XCTAssertEqual(Chapter.neighbor(in: rows, index: 3, step: 1), 4)
+    }
+
+    func testPastedPoiskChapterIsMergedOnceAndChecksCanSkipPagination() async throws {
+        let source = try XCTUnwrap(SourcePage("https://russian.test/manga/example/chapter/1-2", sites: [ru]))
+        let rows = try await source.chapters { url in
+            guard let query = url.query else { return self.overview }
+            return query == "tab=chapters" ? self.index(1, ["2-4", "2-3"]) : self.index(2, ["1-1", "1-0"])
+        }
+        XCTAssertEqual(rows.map(\.number), ["0", "1", "2", "3", "4"])
+        let preview = try await source.chapters(firstBatchOnly: true) { url in
+            XCTAssertNil(url.query)
+            return self.overview
+        }
+        XCTAssertEqual(preview.map(\.number), ["0", "2", "4"])
+    }
+
+    func testRepeatedIndexPageDoesNotSilentlyTruncateTheList() async throws {
+        let source = try XCTUnwrap(SourcePage("https://russian.test/manga/example", sites: [ru]))
+        do {
+            _ = try await source.chapters { url in
+                url.query == nil ? self.overview : self.index(1, ["2-4"])
+            }
+            XCTFail("Expected a retryable failure")
+        } catch Catalog.Failure.providers {}
+    }
+
     func testAlternateQueriesAndRepeatedNames() {
         XCTAssertEqual(FreeEditions.queries(book, language: "en"), ["Test Run", "Other Name"])
         XCTAssertEqual(FreeEditions.queries(book, language: "ru"), ["Пример", "Test Run"])

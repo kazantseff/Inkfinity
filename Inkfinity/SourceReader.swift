@@ -46,7 +46,7 @@ struct SourcePage: Hashable {
         guard let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive,.dotMatchesLineSeparators]) else { return [] }
         return regex.matches(in: text, range: NSRange(text.startIndex..., in: text)).compactMap { match in
             guard let range = Range(match.range(at: 1), in: text) else { return nil }
-            return String(text[range]).replacingOccurrences(of: "&amp;", with: "&").replacingOccurrences(of: "&quot;", with: "\"")
+            return String(text[range]).replacingOccurrences(of: "&quot;", with: "\"").replacingOccurrences(of: "&amp;", with: "&")
         }
     }
 
@@ -80,23 +80,66 @@ struct SourcePage: Hashable {
                        title: "", credit: source.name, count: 0)
     }
 
-    func chapters(in html: String) -> [Chapter] {
-        var seen = Set<URL>()
-        var urls = matches(html, #"<a\b[^>]*\bhref="([^"]+)""#).compactMap { href -> URL? in
+    private func chapterLinks(in html: String) -> [URL] {
+        matches(html, #"<a\b[^>]*\bhref="([^"]+)""#).compactMap { href -> URL? in
             guard let absolute = URL(string: href, relativeTo: source.url)?.absoluteString,
                   let link = SourcePage(absolute, sites: [source]), link.seriesURL == seriesURL else { return nil }
             return link.chapterURL
         }
+    }
+
+    private func orderedChapters(_ links: [URL]) -> [Chapter] {
+        var seen = Set<URL>()
+        var urls = links
         if let chapterURL { urls.append(chapterURL) }
         return urls.filter { seen.insert($0).inserted }.map(makeChapter).sorted(by: Self.earlier)
     }
+
+    func chapters(in html: String) -> [Chapter] { orderedChapters(chapterLinks(in: html)) }
 
     static func earlier(_ a: Chapter, _ b: Chapter) -> Bool {
         if a.volume != b.volume { return (a.volume ?? "").localizedStandardCompare(b.volume ?? "") == .orderedAscending }
         return a.number.localizedStandardCompare(b.number) == .orderedAscending
     }
 
-    func chapters() async throws -> [Chapter] { chapters(in: try await Self.html(seriesURL)) }
+    private struct PoiskPage: Decodable {
+        let props: Props
+        struct Props: Decodable { let chapters: Listing }
+        struct Listing: Decodable { let meta: Pagination }
+        struct Pagination: Decodable { let current_page: Int, last_page: Int }
+    }
+
+    func chapters(firstBatchOnly: Bool = false,
+                  fetch: (URL) async throws -> String = SourcePage.html) async throws -> [Chapter] {
+        let overview = try await fetch(seriesURL)
+        let tab = seriesURL.appending(queryItems: [URLQueryItem(name: "tab", value: "chapters")])
+        guard source.adapter == "poisk", !firstBatchOnly,
+              matches(overview, #"<a\b[^>]*\bhref="([^"]+)""#).contains(where: {
+                  URL(string: $0, relativeTo: source.url)?.absoluteURL == tab
+              }) else { return chapters(in: overview) }
+
+        // The overview only links the endpoints. Read the public tab's pagination
+        // metadata, constructing each request from the original series URL.
+        var links = [URL]()
+        var page = 1
+        while true {
+            try Task.checkCancellation()
+            let url = page == 1 ? tab : tab.appending(queryItems: [URLQueryItem(name: "page", value: String(page))])
+            let html = try await fetch(url)
+            guard let state = matches(html, #"\bdata-page="([^"]+)""#).first,
+                  let decoded = try? JSONDecoder().decode(PoiskPage.self, from: Data(state.utf8)) else {
+                throw Catalog.Failure.providers
+            }
+            let meta = decoded.props.chapters.meta
+            let rows = chapterLinks(in: html)
+            guard meta.current_page == page, (page...200).contains(meta.last_page),
+                  !rows.isEmpty || meta.last_page == 1 else { throw Catalog.Failure.providers }
+            links += rows
+            if page == meta.last_page { break }
+            page += 1
+        }
+        return orderedChapters(links)
+    }
 
     func pages(in html: String) -> [URL] {
         let tags = matches(html, #"(<img\b[^>]+>)"#)
