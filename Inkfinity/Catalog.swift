@@ -39,6 +39,7 @@ enum Catalog {
     }
     private struct SearchResult: Decodable {
         let data: [Item]
+        let total: Int
         struct Item: Decodable {
             let id: String
             let attributes: Details
@@ -79,12 +80,37 @@ enum Catalog {
     }
 
     static func search(_ text: String, language: String) async throws -> [Series] {
-        let result: SearchResult = try await get("manga", [
+        let result = try await listing([
             ("title",text), ("availableTranslatedLanguage[]",language), ("originalLanguage[]","ja"),
-            ("originalLanguage[]","ko"), ("contentRating[]","safe"), ("contentRating[]","suggestive"),
-            ("includes[]","cover_art"), ("order[followedCount]","desc"), ("limit","40")
+            ("originalLanguage[]","ko"), ("order[followedCount]","desc"), ("limit","40")
         ])
-        return result.data.map { item in
+        return result.books
+    }
+
+    static func genres() async throws -> [DiscoveryGenre] {
+        struct Tags: Decodable {
+            struct Tag: Decodable {
+                let id: String
+                let attributes: SearchResult.Details.Tag.Fields
+            }
+            let data: [Tag]
+        }
+        let tags: Tags = try await get("manga/tag")
+        return tags.data.compactMap { tag in
+            guard tag.attributes.group == "genre", let name = tag.attributes.name["en"] else { return nil }
+            return DiscoveryGenre(id: tag.id, name: name)
+        }
+    }
+
+    static func discover(_ query: DiscoveryQuery, offset: Int) async throws -> DiscoveryPage {
+        try await listing(query.parameters(offset: offset))
+    }
+
+    private static func listing(_ parameters: [(String,String)]) async throws -> DiscoveryPage {
+        let result: SearchResult = try await get("manga", parameters + [
+            ("contentRating[]","safe"), ("contentRating[]","suggestive"), ("includes[]","cover_art")
+        ])
+        let books = result.data.map { item in
             let a = item.attributes
             let cover = item.relationships.first { $0.type == "cover_art" }?.attributes?.fileName
             let alias = a.title["ru"] ?? a.altTitles.compactMap { $0["ru"] }.first ?? ""
@@ -97,6 +123,7 @@ enum Catalog {
                           synopsis: synopsis.components(separatedBy: "---").first ?? "", genres: Array(genres.prefix(3)),
                           synopsisRU: a.description["ru"]?.components(separatedBy: "---").first)
         }
+        return DiscoveryPage(books: books, total: result.total)
     }
 
     static func chapters(_ book: Series, language: String, firstBatchOnly: Bool = false) async throws -> [Chapter] {
