@@ -5,7 +5,7 @@ permissions:
 jobs:
   ios:
     runs-on: macos-26
-    timeout-minutes: 10
+    timeout-minutes: 20
     env:
       HOMEBREW_NO_AUTO_UPDATE: '1'
       HOMEBREW_NO_INSTALL_CLEANUP: '1'
@@ -13,6 +13,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - run: bash Scripts/ios.sh boot
       - run: command -v xcodegen || brew install xcodegen
       - run: bash Scripts/ios.sh build
       - uses: actions/upload-artifact@v4
@@ -29,21 +30,12 @@ jobs:
           for result in work/DerivedData/Logs/Test/*.xcresult; do
             test -d "$result" || continue
             xcrun xcresulttool export attachments --path "$result" --output-path work/test-images
-            python3 - <<'PY'
-          import json, pathlib, shutil
-          root = pathlib.Path("work/test-images")
-          for test in json.loads((root / "manifest.json").read_bytes()):
-              for item in test.get("attachments", []):
-                  if "Discovery-layout" in item.get("suggestedHumanReadableName", ""):
-                      source = root / pathlib.Path(item["exportedFileName"]).name
-                      shutil.copyfile(source, "work/Discovery-layout.png")
-          PY
             break
           done
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: Discovery-layout
-          path: work/Discovery-layout.png
+          path: work/test-images/*.png
           if-no-files-found: ignore
           retention-days: 1

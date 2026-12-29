@@ -1,6 +1,22 @@
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
+simulator_device() {
+    xcrun simctl list devices available -j | python3 -c '
+import json,sys
+items=json.load(sys.stdin)["devices"]
+for k in sorted(items,reverse=True):
+    if ".iOS-" not in k or int(k.split(".iOS-")[1].split("-")[0])<26: continue
+    for d in items[k]:
+        if d["name"].startswith("iPhone"):
+            print(d["udid"]); sys.exit(0)
+sys.exit("An iOS 26+ simulator is required for tests.")'
+}
+if [[ "${1:-all}" == boot ]]; then
+    # Overlap the cold simulator boot on a fresh CI runner with the device build.
+    xcrun simctl boot "$(simulator_device)"
+    exit 0
+fi
 xcodegen generate
 mkdir -p work outputs
 sdk=$(xcrun --sdk iphoneos --show-sdk-version | cut -d. -f1)
@@ -16,15 +32,7 @@ unzip -tq outputs/Inkfinity-unsigned.ipa
 
 fi
 if [[ "${1:-all}" != build ]]; then
-device=$(xcrun simctl list devices available -j | python3 -c '
-import json,sys
-items=json.load(sys.stdin)["devices"]
-for k in sorted(items,reverse=True):
-    if ".iOS-" not in k or int(k.split(".iOS-")[1].split("-")[0])<26: continue
-    for d in items[k]:
-        if d["name"].startswith("iPhone"):
-            print(d["udid"]); sys.exit(0)
-sys.exit("An iOS 26+ simulator is required for tests.")')
+device=$(simulator_device)
 xcodebuild -project Inkfinity.xcodeproj -scheme Inkfinity -destination "id=$device" \
   -derivedDataPath work/DerivedData -parallel-testing-enabled NO test
 fi

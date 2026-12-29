@@ -78,8 +78,8 @@ final class DiscoveryTests: XCTestCase {
         let image = UIGraphicsImageRenderer(bounds: host.view.bounds).image { _ in
             host.view.drawHierarchy(in: host.view.bounds, afterScreenUpdates: true)
         }
-        let attachment = XCTAttachment(image: image)
-        attachment.name = "Discovery-layout"
+        let attachment = XCTAttachment(data: try XCTUnwrap(image.pngData()), uniformTypeIdentifier: "public.png")
+        attachment.name = "Discovery-layout.png"
         attachment.lifetime = .keepAlways
         add(attachment)
 
