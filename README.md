@@ -4,7 +4,7 @@ An iPhone reader built in SwiftUI for iOS 26 and later. Native Liquid Glass cont
 
 ## Reading
 
-Search MangaDex in Russian or English. The bundled discovery shelf is a snapshot of Russian-language releases. Open a title to fetch its current chapter list. A search result may have no accessible chapters. The reader credits translation groups alongside each chapter. Files saved with the download control are available under Library â†’ Downloads.
+Choose RU or EN on Home, Picks or Search to switch the interface, title details and chapter requests together. The bundled shelf includes Russian translations. Live titles use the available source text when a translation is missing. External editions retain their own chapter language. The bundled discovery shelf is a snapshot of Russian-language releases. Open a title to fetch its current chapter list. A search result may have no accessible chapters. The reader credits translation groups alongside each chapter. Files saved with the download control are available under Library Ã¢â€ â€™ Downloads.
 
 Paste a public MangaBuff or MangaPoisk title or chapter URL in Search to open that edition. These integrations only read publicly linked pages. Some title pages list a subset of chapters. Use a direct chapter URL for missing entries. Site changes can affect compatibility. Additional services open in your browser.
 

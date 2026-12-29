@@ -87,14 +87,15 @@ enum Catalog {
         return result.data.map { item in
             let a = item.attributes
             let cover = item.relationships.first { $0.type == "cover_art" }?.attributes?.fileName
-            let alias = a.altTitles.compactMap { $0["ru"] }.first ?? ""
+            let alias = a.title["ru"] ?? a.altTitles.compactMap { $0["ru"] }.first ?? ""
             let name = a.title["en"] ?? a.altTitles.compactMap { $0["en"] }.first ?? a.title.values.first ?? alias
             let genres = a.tags.filter { $0.attributes.group == "genre" }.compactMap { $0.attributes.name["en"] }
             let synopsis = a.description["en"] ?? a.description["ru"] ?? ""
             return Series(id: item.id, title: name, alias: alias,
                           kind: a.originalLanguage == "ko" ? "Manhwa" : "Manga",
                           cover: cover.map { "https://uploads.mangadex.org/covers/\(item.id)/\($0).512.jpg" } ?? "",
-                          synopsis: synopsis.components(separatedBy: "---").first ?? "", genres: Array(genres.prefix(3)))
+                          synopsis: synopsis.components(separatedBy: "---").first ?? "", genres: Array(genres.prefix(3)),
+                          synopsisRU: a.description["ru"]?.components(separatedBy: "---").first)
         }
     }
 
