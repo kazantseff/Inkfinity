@@ -29,14 +29,20 @@ enum FreeEditions {
         return url.url
     }
 
-    static func matches(_ html: String, site: SourceLink, book: Series) -> [SourcePage] {
+    struct Candidate {
+        let page: SourcePage
+        let needsTitleCheck: Bool
+    }
+
+    static func candidates(_ html: String, site: SourceLink, book: Series) -> [Candidate] {
         let pattern = site.adapter == "buff"
             ? #"<a\s+href="([^"]+)"\s+class="cards__item"[^>]*>(?:(?!</a>).)*?class="cards__name">([^<]+)"#
             : #"<a\s+href="([^"]+)"\s+title="([^"]+)""#
         guard let regex = try? NSRegularExpression(pattern: pattern, options: [.dotMatchesLineSeparators, .caseInsensitive]) else { return [] }
         let targets = Set(book.catalogNames.map(key).filter { !$0.isEmpty })
         var seen = Set<URL>()
-        return regex.matches(in: html, range: NSRange(html.startIndex..., in: html)).compactMap { match in
+        var alternatives = [Candidate]()
+        let exact = regex.matches(in: html, range: NSRange(html.startIndex..., in: html)).compactMap { match -> Candidate? in
             guard let href = Range(match.range(at: 1), in: html), let title = Range(match.range(at: 2), in: html) else { return nil }
             let name = String(html[title]).replacingOccurrences(of: "&amp;", with: "&")
                 .replacingOccurrences(of: "&#8217;", with: "'").replacingOccurrences(of: "&#039;", with: "'")
@@ -44,12 +50,19 @@ enum FreeEditions {
             // Some listings repeat the same title twice with different spacing.
             let parts = name.components(separatedBy: ",").map(key)
             let repeated = parts.count == 2 && parts[0] == parts[1] && targets.contains(parts[0])
-            guard targets.contains(key(name)) || repeated,
-                  let link = URL(string: String(html[href]), relativeTo: site.url)?.absoluteURL,
+            guard let link = URL(string: String(html[href]), relativeTo: site.url)?.absoluteURL,
                   let page = SourcePage(link.absoluteString, sites: [site]),
-                  page.chapterURL == nil, seen.insert(page.seriesURL).inserted else { return nil }
-            return page
+                  page.chapterURL == nil else { return nil }
+            guard targets.contains(key(name)) || repeated else {
+                if site.adapter == "poisk", alternatives.count < 2, !alternatives.contains(where: { $0.page == page }) {
+                    alternatives.append(Candidate(page: page, needsTitleCheck: true))
+                }
+                return nil
+            }
+            guard seen.insert(page.seriesURL).inserted else { return nil }
+            return Candidate(page: page, needsTitleCheck: false)
         }
+        return exact.isEmpty ? alternatives : exact
     }
 
     static func find(_ book: Series, language: String, sites: [SourceLink] = SourceLink.load(),
@@ -64,12 +77,19 @@ enum FreeEditions {
             for query in terms {
                 try Task.checkCancellation()
                 guard let url = searchURL(query, site: site), tried.insert(url).inserted else { continue }
-                let results: [SourcePage]
-                do { results = matches(try await fetch(url), site: site, book: book) }
+                let results: [Candidate]
+                do { results = candidates(try await fetch(url), site: site, book: book) }
                 catch { try Task.checkCancellation(); failed = true; break }
-                for page in results.prefix(2) where tried.insert(page.seriesURL).inserted {
+                for result in results.prefix(2) where !tried.contains(result.page.seriesURL) {
                     do {
-                        let chapters = try await page.chapters(firstBatchOnly: firstBatchOnly, fetch: fetch)
+                        let page = result.page
+                        let overview = try await fetch(page.seriesURL)
+                        if result.needsTitleCheck {
+                            guard let name = page.englishTitle(in: overview), !key(name).isEmpty,
+                                  book.catalogNames.map(key).contains(key(name)) else { continue }
+                        }
+                        tried.insert(page.seriesURL)
+                        let chapters = try await page.chapters(overview: overview, firstBatchOnly: firstBatchOnly, fetch: fetch)
                         guard let first = chapters.first, let chapter = SourcePage(first.id, sites: [site]),
                               let address = chapter.chapterURL,
                               let image = chapter.pages(in: try await fetch(address)).first else { continue }
