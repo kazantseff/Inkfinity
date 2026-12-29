@@ -1,0 +1,36 @@
+{
+  "name": "Inkfinity",
+  "identifier": "app.inkfinity.reader.source",
+  "subtitle": "Manga and manhwa on iPhone",
+  "iconURL": "https://raw.githubusercontent.com/kazantseff/Inkfinity/22bc3cb62b1ce77a79382decc5aa719f9c8acbf5/Inkfinity/Assets.xcassets/AppIcon.appiconset/Inkfinity.png",
+  "sourceURL": "https://raw.githubusercontent.com/kazantseff/Inkfinity/main/altstore.json",
+  "website": "https://github.com/kazantseff/Inkfinity",
+  "tintColor": "A6E9FF",
+  "apps": [
+    {
+      "name": "Inkfinity",
+      "bundleIdentifier": "app.inkfinity.reader",
+      "developerName": "kazantseff",
+      "subtitle": "Manga & manhwa reader",
+      "localizedDescription": "Read manga and manhwa on iPhone. Search MangaDex, open supported public chapter links, save favorites and continue reading offline.",
+      "iconURL": "https://raw.githubusercontent.com/kazantseff/Inkfinity/22bc3cb62b1ce77a79382decc5aa719f9c8acbf5/Inkfinity/Assets.xcassets/AppIcon.appiconset/Inkfinity.png",
+      "tintColor": "A6E9FF",
+      "versions": [
+        {
+          "version": "0.1.0",
+          "buildVersion": "1",
+          "date": "2026-12-29",
+          "localizedDescription": "First iPhone release with Russian and English chapter search, reading history, offline downloads and two reading modes.",
+          "downloadURL": "https://github.com/kazantseff/Inkfinity/releases/download/v0.1.0/Inkfinity.ipa",
+          "size": 2012644,
+          "minOSVersion": "26.0"
+        }
+      ],
+      "appPermissions": {
+        "entitlements": [],
+        "privacy": {}
+      }
+    }
+  ],
+  "news": []
+}

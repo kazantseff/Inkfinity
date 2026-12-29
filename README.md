@@ -12,7 +12,11 @@ Inkfinity is independent of the listed services. Read only material you are enti
 
 ## Installing a release
 
-Use AltStore Classic on an iPhone running iOS 26 or newer. Download the unsigned IPA from Releases to Files. Open AltStore, select My Apps, tap + and choose the IPA. AltStore signs the app using your Apple account. Keep AltServer available on the same local network or connect by USB. Free accounts require refreshing within seven days.
+In AltStore Classic, open **Sources**, tap **+** and paste the following address. Add Inkfinity, then tap **Get**.
+
+https://raw.githubusercontent.com/kazantseff/Inkfinity/main/altstore.json
+
+For manual installation, use AltStore Classic on an iPhone running iOS 26 or newer. Download the unsigned IPA from Releases to Files. Open AltStore, select My Apps, tap + and choose the IPA. AltStore signs the app using your Apple account. Keep AltServer available on the same local network or connect by USB. Free accounts require refreshing within seven days.
 
 ## Building
 
