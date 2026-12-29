@@ -99,6 +99,7 @@ struct SearchView: View {
                     throw URLError(.unsupportedURL)
                 } else { list = try await Catalog.search(query, language: library.data.language) }
                 try Task.checkCancellation()
+                library.refreshAliases(from: list)
                 online = list
             } catch {
                 if Task.isCancelled { return }
