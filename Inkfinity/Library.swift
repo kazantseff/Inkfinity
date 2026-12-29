@@ -1,4 +1,5 @@
 import Foundation
+import CryptoKit
 import SwiftUI
 
 struct Series: Codable, Identifiable, Hashable {
@@ -42,7 +43,7 @@ struct Chapter: Codable, Identifiable, Hashable {
     let volume: String?
     let title: String
     let credit: String
-    let count: Int
+    var count: Int
 
     func label(_ language: String) -> String {
         let ru = language == "ru"
@@ -82,6 +83,39 @@ struct Download: Codable, Identifiable {
     let chapter: Chapter
     let language: String
     var id: String { chapter.id }
+
+    // Keep existing MangaDex folders. Never interpret a provider URL as a file path.
+    static func folderName(_ id: String) -> String {
+        if UUID(uuidString: id) != nil { return id }
+        return "source-" + SHA256.hash(data: Data(id.utf8)).map { String(format: "%02x", $0) }.joined()
+    }
+
+    static func pending(_ chapters: [Chapter], saved: [Download]) -> [Chapter] {
+        var seen = Set(saved.map(\.id))
+        return chapters.filter { seen.insert($0.id).inserted }
+    }
+
+    func readingOrder(in saved: [Download]) -> [Chapter] {
+        let host = URL(string: id)?.host
+        return saved.filter {
+            $0.book.id == book.id && $0.language == language && URL(string: $0.id)?.host == host
+        }.map(\.chapter).sorted(by: SourcePage.earlier)
+    }
+
+    static func pages(_ chapter: Chapter) async throws -> [URL] {
+        if let source = SourcePage(chapter.id), source.source.adapter == "buff" {
+            return try await source.offlinePages()
+        }
+        return try await Catalog.pages(chapter)
+    }
+}
+
+struct DownloadProgress {
+    let book: Series
+    let total: Int
+    var current: Int
+    var chapterID: String
+    var fraction = 0.0
 }
 
 struct LibraryData: Codable {
@@ -124,14 +158,14 @@ struct LibraryData: Codable {
 final class Library {
     let shelf: [Series]
     var data: LibraryData { didSet { save() } }
+    @ObservationIgnored private var saveFailed = false
     var problem: String?
-    var activeDownload: String?
-    var progress = 0.0
+    private(set) var transfer: DownloadProgress?
+    @ObservationIgnored private var downloadTask: Task<Void, Never>?
     private let stateFile: URL
     private let root: URL
 
-    init() {
-        let support = URL.applicationSupportDirectory.appending(path: "Inkfinity", directoryHint: .isDirectory)
+    init(support: URL = URL.applicationSupportDirectory.appending(path: "Inkfinity", directoryHint: .isDirectory)) {
         root = support
         stateFile = support.appending(path: "shelf-v1.json")
         var restored = (try? JSONDecoder().decode(LibraryData.self, from: Data(contentsOf: stateFile))) ?? LibraryData()
@@ -149,7 +183,11 @@ final class Library {
         do {
             try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
             try JSONEncoder().encode(data).write(to: stateFile, options: .atomic)
-        } catch { problem = "Couldn't save the library. Check your available storage." }
+            saveFailed = false
+        } catch {
+            saveFailed = true
+            problem = "Couldn't save the library. Check your available storage."
+        }
     }
 
     func text(_ key: String) -> String {
@@ -177,44 +215,90 @@ final class Library {
     }
 
     func offline(_ chapter: Chapter) -> [URL]? {
-        guard data.downloaded.contains(where: { $0.id == chapter.id }) else { return nil }
-        let folder = root.appending(path: chapter.id)
-        let urls = (0..<chapter.count).map { folder.appending(path: String($0)) }
+        guard let saved = data.downloaded.first(where: { $0.id == chapter.id }), saved.chapter.count > 0 else { return nil }
+        let folder = root.appending(path: Download.folderName(chapter.id))
+        let urls = (0..<saved.chapter.count).map { folder.appending(path: String($0)) }
         return urls.allSatisfy { FileManager.default.fileExists(atPath: $0.path) } ? urls : nil
     }
 
-    func download(_ item: Download) async {
-        guard activeDownload == nil, UUID(uuidString: item.id) != nil else { return }
-        activeDownload = item.id
-        progress = 0
-        let fs = FileManager.default
-        let temp = root.appending(path: UUID().uuidString)
-        let target = root.appending(path: item.id)
-        defer { activeDownload = nil; try? fs.removeItem(at: temp) }
-        do {
-            try fs.createDirectory(at: temp, withIntermediateDirectories: true)
-            var directory = temp
-            var values = URLResourceValues()
-            values.isExcludedFromBackup = true
-            try directory.setResourceValues(values)
-            let urls = try await Catalog.pages(item.chapter)
-            guard urls.count == item.chapter.count else { throw Catalog.Failure.invalid }
-            for (index, url) in urls.enumerated() {
-                try Task.checkCancellation()
-                let bytes = try await Catalog.image(url)
-                try bytes.write(to: temp.appending(path: String(index)))
-                progress = Double(index + 1) / Double(urls.count)
+    func cancelDownload() { downloadTask?.cancel() }
+
+    @discardableResult
+    func download(_ book: Series, chapters: [Chapter], language: String,
+                  pages: @escaping (Chapter) async throws -> [URL] = Download.pages,
+                  image: @escaping (URL) async throws -> Data = Catalog.image) -> Task<Void, Never>? {
+        let pending = Download.pending(chapters, saved: data.downloaded)
+        guard transfer == nil, let first = pending.first else { return nil }
+        transfer = DownloadProgress(book: book, total: pending.count, current: 1, chapterID: first.id)
+        let task = Task {
+            defer { transfer = nil; downloadTask = nil }
+            var failed = false
+            var nextManifest = ContinuousClock.now
+            for (index, chapter) in pending.enumerated() {
+                if Task.isCancelled { return }
+                transfer = DownloadProgress(book: book, total: pending.count, current: index + 1, chapterID: chapter.id)
+                do {
+                    if UUID(uuidString: chapter.id) != nil {
+                        // MangaDex allows 40 chapter manifests per minute.
+                        try await Task.sleep(until: nextManifest, clock: .continuous)
+                        nextManifest = ContinuousClock.now.advanced(by: .milliseconds(1550))
+                    } else {
+                        guard SourcePage(chapter.id)?.chapterURL?.absoluteString == chapter.id else {
+                            throw Catalog.Failure.invalid
+                        }
+                    }
+                    let item = Download(book: book, chapter: chapter, language: language)
+                    try await store(item, pages: pages, image: image)
+                } catch {
+                    if Task.isCancelled { return }
+                    failed = true
+                    // Skip unavailable chapters, but stop on a connection, rate or disk error.
+                    if case Catalog.Failure.invalid = error { continue }
+                    break
+                }
             }
-            if fs.fileExists(atPath: target.path) { try fs.removeItem(at: target) }
-            try fs.moveItem(at: temp, to: target)
-            data.downloaded.removeAll { $0.id == item.id }
-            data.downloaded.insert(item, at: 0)
-        } catch { problem = "Download incomplete. Check your network and storage, then retry." }
+            if failed { problem = "Some chapters could not be saved. Check availability, connection and storage, then retry. Saved chapters will be skipped." }
+        }
+        downloadTask = task
+        return task
+    }
+
+    private func store(_ item: Download, pages: (Chapter) async throws -> [URL],
+                       image: (URL) async throws -> Data) async throws {
+        let fs = FileManager.default
+        let temp = root.appending(path: ".partial-chapter")
+        let target = root.appending(path: Download.folderName(item.id))
+        let urls = try await pages(item.chapter)
+        guard !urls.isEmpty, item.chapter.count == 0 || urls.count == item.chapter.count else { throw Catalog.Failure.invalid }
+        // A force-quit can leave the single in-flight chapter behind.
+        if fs.fileExists(atPath: temp.path) { try fs.removeItem(at: temp) }
+        try fs.createDirectory(at: temp, withIntermediateDirectories: true)
+        defer { try? fs.removeItem(at: temp) }
+        var directory = temp
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        try directory.setResourceValues(values)
+        for (index, url) in urls.enumerated() {
+            try Task.checkCancellation()
+            let bytes = try await image(url)
+            try Task.checkCancellation()
+            try bytes.write(to: temp.appending(path: String(index)))
+            transfer?.fraction = Double(index + 1) / Double(urls.count)
+        }
+        if fs.fileExists(atPath: target.path) { try fs.removeItem(at: target) }
+        try fs.moveItem(at: temp, to: target)
+        var chapter = item.chapter
+        chapter.count = urls.count
+        data.downloaded.insert(Download(book: item.book, chapter: chapter, language: item.language), at: 0)
+        if saveFailed {
+            data.downloaded.removeFirst()
+            try fs.removeItem(at: target)
+            throw CocoaError(.fileWriteUnknown)
+        }
     }
 
     func remove(_ item: Download) {
-        guard UUID(uuidString: item.id) != nil else { return }
-        let url = root.appending(path: item.id)
+        let url = root.appending(path: Download.folderName(item.id))
         do {
             if FileManager.default.fileExists(atPath: url.path) { try FileManager.default.removeItem(at: url) }
             data.downloaded.removeAll { $0.id == item.id }

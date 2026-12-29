@@ -9,28 +9,32 @@ struct CollectionView: View {
                 ForEach(["Saved", "History", "Downloads"], id: \.self) { Text(library.text($0)) }
             }.pickerStyle(.segmented).padding(20)
             if segment == "Downloads" {
-                if library.data.downloaded.isEmpty {
+                if let transfer = library.transfer {
+                    TransferStatus(transfer: transfer).padding(.horizontal, Ink.gutter)
+                } else if library.data.downloaded.isEmpty {
                     ContentUnavailableView("No downloads", systemImage: "arrow.down.circle",
-                                           description: Text("Use the download button beside a chapter to keep it on this iPhone."))
+                                           description: Text("Open a title and tap Download All to read offline."))
                 }
-                ForEach(library.data.downloaded) { item in
-                    HStack {
-                        NavigationLink {
-                            DownloadReader(item: item)
-                        } label: {
-                            HStack {
-                                Artwork(book: item.book).frame(width: 56, height: 78).clipShape(.rect(cornerRadius: 9))
-                                VStack(alignment: .leading) {
-                                    Text(library.name(item.book)).bold().lineLimit(2)
-                                    Text(item.chapter.label(library.data.language)).font(.footnote).foregroundStyle(.secondary)
-                                }.multilineTextAlignment(.leading)
-                                Spacer()
-                            }
-                        }.buttonStyle(.plain)
-                        Button(role: .destructive) { library.remove(item) } label: {
-                            Image(systemName: "trash").frame(width: 44, height: 44)
-                        }.accessibilityLabel("Remove downloaded chapter")
-                    }.padding(.horizontal, Ink.gutter)
+                LazyVStack {
+                    ForEach(library.data.downloaded) { item in
+                        HStack {
+                            NavigationLink {
+                                DownloadReader(item: item)
+                            } label: {
+                                HStack {
+                                    Artwork(book: item.book).frame(width: 56, height: 78).clipShape(.rect(cornerRadius: 9))
+                                    VStack(alignment: .leading) {
+                                        Text(library.name(item.book)).bold().lineLimit(2)
+                                        Text(item.chapter.label(library.data.language)).font(.footnote).foregroundStyle(.secondary)
+                                    }.multilineTextAlignment(.leading)
+                                    Spacer()
+                                }
+                            }.buttonStyle(.plain)
+                            Button(role: .destructive) { library.remove(item) } label: {
+                                Image(systemName: "trash").frame(width: 44, height: 44)
+                            }.accessibilityLabel("Remove downloaded chapter")
+                        }.padding(.horizontal, Ink.gutter)
+                    }
                 }
             } else {
                 let books = segment == "Saved" ? library.data.saved : library.data.history
@@ -45,10 +49,71 @@ struct CollectionView: View {
 }
 
 struct DownloadReader: View {
+    @Environment(Library.self) private var library
     let item: Download
     var body: some View {
-        Reader(book: item.book, chapters: [item.chapter], index: 0, language: item.language)
+        let chapters = item.readingOrder(in: library.data.downloaded)
+        let index = chapters.firstIndex(where: { $0.id == item.id })
+        Reader(book: item.book, chapters: index == nil ? [item.chapter] : chapters, index: index ?? 0, language: item.language)
             .toolbar(.hidden, for: .navigationBar, .tabBar)
+    }
+}
+
+private struct TransferStatus: View {
+    @Environment(Library.self) private var library
+    let transfer: DownloadProgress
+    var body: some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack {
+                    Text(library.name(transfer.book)).lineLimit(1)
+                    Spacer()
+                    Text("\(transfer.current) / \(transfer.total)").monospacedDigit().fixedSize()
+                }.font(.subheadline.bold())
+                ProgressView(value: (Double(transfer.current - 1) + transfer.fraction) / Double(transfer.total))
+            }
+            Button("Cancel") { library.cancelDownload() }.buttonStyle(.glass)
+        }
+    }
+}
+
+private struct DownloadAllButton: View {
+    @Environment(Library.self) private var library
+    let book: Series
+    let chapters: [Chapter]
+    @State private var confirming = false
+
+    var body: some View {
+        if let transfer = library.transfer, transfer.book.id == book.id {
+            TransferStatus(transfer: transfer)
+        } else if let first = chapters.first {
+            let pending = Download.pending(chapters, saved: library.data.downloaded)
+            let source = SourcePage(first.id)?.source
+            if pending.isEmpty {
+                Label("All chapters downloaded", systemImage: "checkmark.circle.fill")
+                    .font(.subheadline.bold()).foregroundStyle(Ink.ice)
+            } else {
+                Button { confirming = true } label: {
+                    HStack {
+                        Label("Download All", systemImage: "arrow.down.circle.fill")
+                        Spacer()
+                        Text(String(pending.count)).monospacedDigit()
+                    }.font(.headline).padding(.horizontal, 8).frame(minHeight: 34)
+                }
+                .buttonStyle(.glass).disabled(library.transfer != nil)
+                .alert("Download All", isPresented: $confirming) {
+                    Button("Download") {
+                        library.download(book, chapters: pending, language: source?.language ?? library.data.language)
+                    }
+                    Button("Cancel", role: .cancel) {}
+                } message: {
+                    let provider = source?.name ?? "MangaDex"
+                    let info = library.text("Keep Inkfinity open. Large titles can use a lot of data and storage.")
+                    let notice = source?.adapter == "poisk" ? "\n\n" + library.text("Continue only if MangaPoisk has authorized you to download automatically.") : ""
+                    Text("\(provider) · \(library.text("Chapters")): \(pending.count)\n\n\(info)\(notice)")
+                }
+            }
+        }
     }
 }
 
@@ -127,6 +192,7 @@ struct TitleView: View {
     let book: Series
     var autoOpen = false
     @State private var chapters = [Chapter]()
+    @State private var listedChapters = [Chapter]()
     @State private var opening: Int?
     @State private var reversed = false
     @State private var expanded = false
@@ -145,6 +211,7 @@ struct TitleView: View {
                 Feature(book: book, detail: true, busy: chapters.isEmpty, onRead: { opening = startIndex })
                     .frame(minHeight: 425)
                 VStack(alignment: .leading, spacing: 14) {
+                    DownloadAllButton(book: book, chapters: listedChapters)
                     let details = library.localized(book)
                     let other = library.name(book) == book.title ? details.alias : book.title
                     let synopsis = library.text(details.displaySynopsis(library.data.language))
@@ -181,10 +248,12 @@ struct TitleView: View {
             loading = true
             error = nil
             chapters = []
+            listedChapters = []
             let language = library.data.language
             do {
                 let rows = try await Catalog.chapters(book, language: language)
                 try Task.checkCancellation()
+                listedChapters = rows
                 chapters = rows
                 if let mark = library.data.marks[book.id], let page = SourcePage(mark.chapter.id),
                    (book.link != nil || page.source.language == language),
@@ -198,7 +267,8 @@ struct TitleView: View {
             } catch {
                 if Task.isCancelled { return }
                 self.error = error.localizedDescription
-                chapters = library.data.downloaded.filter { $0.book.id == book.id && $0.language == language }.map(\.chapter)
+                let edition = book.link.flatMap { SourcePage($0)?.source.language } ?? language
+                chapters = library.data.downloaded.filter { $0.book.id == book.id && $0.language == edition }.map(\.chapter).sorted(by: SourcePage.earlier)
             }
             loading = false
             if !attempted && autoOpen && !chapters.isEmpty { opening = startIndex }
@@ -229,18 +299,15 @@ struct TitleView: View {
                     if c.count > 0 { Text("\(c.count) " + library.text("pp.")).font(.caption).foregroundStyle(.secondary) }
                 }.frame(minHeight: 52).contentShape(Rectangle())
             }.buttonStyle(.plain)
-            if book.link == nil && !c.id.hasPrefix("https://") {
-                if library.activeDownload == c.id {
-                    ProgressView(value: library.progress).progressViewStyle(.circular).frame(width: 44)
-                } else if library.data.downloaded.contains(where: { $0.id == c.id }) {
-                    Image(systemName: "checkmark.circle.fill").foregroundStyle(Ink.ice).frame(width: 44)
-                } else {
-                    Button {
-                        let item = Download(book: book, chapter: c, language: library.data.language)
-                        Task { await library.download(item) }
-                    } label: { Image(systemName: "arrow.down.circle").frame(width: 44, height: 44) }
-                    .disabled(library.activeDownload != nil).accessibilityLabel("Download chapter")
-                }
+            if let transfer = library.transfer, transfer.chapterID == c.id {
+                ProgressView(value: transfer.fraction).progressViewStyle(.circular).frame(width: 44)
+            } else if library.data.downloaded.contains(where: { $0.id == c.id }) {
+                Image(systemName: "checkmark.circle.fill").foregroundStyle(Ink.ice).frame(width: 44)
+            } else if book.link == nil && UUID(uuidString: c.id) != nil {
+                Button {
+                    library.download(book, chapters: [c], language: library.data.language)
+                } label: { Image(systemName: "arrow.down.circle").frame(width: 44, height: 44) }
+                .disabled(library.transfer != nil).accessibilityLabel("Download chapter")
             }
         }.overlay(alignment: .bottom) { Divider().offset(y: 8) }
     }
