@@ -14,6 +14,8 @@ Inkfinity is independent of the listed services. Read only material you are enti
 
 Open **Picks** and choose **Continue with ChatGPT** to authorize [ChatGPT plan usage](https://developers.openai.com/siwc/token-sharing-open-source). This is optional and uses your allowance or credits. Sign-in runs in Safari with a temporary loopback callback. Credentials stay in the iPhone Keychain. Use the gear to refresh available models or sign out.
 
+If sign-in fails while reading a response, the app shows a short code such as `identity.aud` or `exchange.expires_in`. Report only that code. Keep sign-in URLs, account details and tokens private. If the model list fails after sign-in, use **Refresh models** in ChatGPT settings.
+
 Choose a category and describe what you want. **Preview data for ChatGPT** shows the prompt, language, taste notes, votes, recent prompts and discussion that will go to OpenAI. Sharing up to 80 recent titles with genres and chapter numbers and 100 saved titles is off by default. Page images, paths, source URLs and download records are excluded. The profile, votes and five recent successful lists are local to the app and shared across sign-ins. Follow-up discussion is temporary.
 
 Inkfinity searches MangaDex for suggested names and checks for hosted chapters in your selected language. Only confirmed new matches appear, so there may be fewer than five. Availability can change. Open a cover to read, bookmark to save to Library, vote to adjust later recommendations or ask about a numbered result. No automatic repeat generation occurs.
