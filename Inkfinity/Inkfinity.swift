@@ -39,15 +39,11 @@ struct Artwork: View {
         GeometryReader { geo in
             ZStack {
                 LinearGradient(colors: [Color.indigo.opacity(0.35),Ink.base], startPoint: .top, endPoint: .bottom)
-                if book.pages != nil, let image = UIImage(named: book.cover) {
-                    Image(uiImage: image).resizable().scaledToFill()
-                } else {
-                    AsyncImage(url: URL(string: book.cover)) { phase in
-                        switch phase {
-                        case .success(let image): image.resizable().scaledToFill()
-                        case .failure: Image(systemName: "book.closed").foregroundStyle(.secondary)
-                        default: ProgressView()
-                        }
+                AsyncImage(url: URL(string: book.cover)) { phase in
+                    switch phase {
+                    case .success(let image): image.resizable().scaledToFill()
+                    case .failure: Image(systemName: "book.closed").foregroundStyle(.secondary)
+                    default: ProgressView()
                     }
                 }
             }.frame(width: geo.size.width, height: geo.size.height).clipped()

@@ -12,6 +12,7 @@ struct Series: Codable, Identifiable, Hashable {
     var latest: String?
     var updated: String?
     var credit: String?
+    // Only the retired bundle stored page filenames on a series.
     var pages: [String]?
     var link: String?
 
@@ -72,6 +73,12 @@ struct LibraryData: Codable {
     var language = "ru"
     var history: [Series] { marks.values.sorted { $0.date > $1.date }.map(\.book) }
 
+    mutating func removeBundledTitles() {
+        saved.removeAll { $0.pages != nil }
+        marks = marks.filter { $0.value.book.pages == nil }
+        downloaded.removeAll { $0.book.pages != nil }
+    }
+
     mutating func toggle(_ book: Series) {
         if saved.contains(where: { $0.id == book.id }) { saved.removeAll { $0.id == book.id } }
         else { saved.insert(book, at: 0) }
@@ -81,7 +88,6 @@ struct LibraryData: Codable {
 @MainActor @Observable
 final class Library {
     let shelf: [Series]
-    let sample: Series?
     var data: LibraryData { didSet { save() } }
     var problem: String?
     var activeDownload: String?
@@ -93,9 +99,10 @@ final class Library {
         let support = URL.applicationSupportDirectory.appending(path: "Inkfinity", directoryHint: .isDirectory)
         root = support
         stateFile = support.appending(path: "shelf-v1.json")
-        data = (try? JSONDecoder().decode(LibraryData.self, from: Data(contentsOf: stateFile))) ?? LibraryData()
+        var restored = (try? JSONDecoder().decode(LibraryData.self, from: Data(contentsOf: stateFile))) ?? LibraryData()
+        restored.removeBundledTitles()
+        data = restored
         shelf = Self.resource("shelf") ?? []
-        sample = Self.resource("original")
     }
 
     private static func resource<T: Decodable>(_ name: String) -> T? {
@@ -112,7 +119,7 @@ final class Library {
 
     var featured: [Series] {
         let webtoons = shelf.filter { $0.kind == "Manhwa" }.sorted { ($0.updated ?? "") > ($1.updated ?? "") }
-        return Array(webtoons.prefix(2)) + [shelf.first { $0.kind == "Manga" && $0.title.count < 22 }, sample].compactMap { $0 }
+        return Array(webtoons.prefix(2)) + [shelf.first { $0.kind == "Manga" && $0.title.count < 22 }].compactMap { $0 }
     }
 
     func offline(_ chapter: Chapter) -> [URL]? {

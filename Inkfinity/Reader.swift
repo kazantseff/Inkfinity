@@ -134,9 +134,7 @@ struct Reader: View {
         message = nil
         do {
             let pages: [URL]
-            if let local = book.pages {
-                pages = local.compactMap { Bundle.main.url(forResource: $0, withExtension: nil) }
-            } else if let saved = library.offline(target) {
+            if let saved = library.offline(target) {
                 pages = saved
             } else if let source = SourcePage(target.id) {
                 let content = try await source.content()

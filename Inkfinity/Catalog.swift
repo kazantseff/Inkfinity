@@ -100,10 +100,6 @@ enum Catalog {
 
     static func chapters(_ book: Series, language: String) async throws -> [Chapter] {
         if let link = book.link, let source = SourcePage(link) { return try await source.chapters() }
-        if let pages = book.pages {
-            return [Chapter(id: book.id, number: book.latest ?? "1", volume: nil,
-                            title: book.title, credit: book.credit ?? "", count: pages.count)]
-        }
         var results: [Chapter] = []
         var offset = 0
         repeat {
