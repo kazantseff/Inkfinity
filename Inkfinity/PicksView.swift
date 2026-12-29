@@ -19,7 +19,7 @@ struct PicksView: View {
                     Text("Get personalized manga and manhwa recommendations with your ChatGPT plan.")
                     connection
                 }
-                if let issue = controller.problem { Text(local(issue)).foregroundStyle(.orange) }
+                if let issue = controller.problem { problemText(issue) }
                 if let busy = controller.busy { HStack { ProgressView(); Text(local(busy)) } }
                 if controller.account != nil { composer }
                 if let notice = controller.notice { Text(local(notice)).font(.footnote) }
@@ -75,7 +75,7 @@ struct PicksView: View {
                             Button("Sign out", role: .destructive) { controller.signOut(); settings = false }
                         }.disabled(controller.busy != nil)
                     } else { Text("Sign in from Picks to choose a model.") }
-                    if let problem = controller.problem { Text(local(problem)).foregroundStyle(.orange) }
+                    if let problem = controller.problem { problemText(problem) }
                     usage
                 }.navigationTitle("ChatGPT settings").navigationBarTitleDisplayMode(.inline)
                     .toolbar { Button("Done") { settings = false } }
@@ -84,6 +84,11 @@ struct PicksView: View {
     }
 
     private func local(_ text: String) -> String { library.text(text) }
+
+    private func problemText(_ message: String) -> some View {
+        Text(local(message) + (controller.diagnostic.map { " (\($0))" } ?? ""))
+            .foregroundStyle(.orange)
+    }
 
     private var usage: some View {
         VStack(alignment: .leading, spacing: 8) {

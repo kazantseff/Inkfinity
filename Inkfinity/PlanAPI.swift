@@ -66,10 +66,34 @@ enum PlanAPI {
     static let resource = "https://api.openai.com/v1"
     static let permission = "chatgpt.tokens.use.direct"
     private static let session = URLSession(configuration: .ephemeral, delegate: NoRedirect(), delegateQueue: nil)
-    private struct Exchange: Decodable {
+    struct Exchange: Decodable {
         let id_token, refresh_token, scope: String?
         let access_token: String
         let expires_in: TimeInterval
+
+        private enum CodingKeys: String, CodingKey { case id_token, refresh_token, scope, access_token, expires_in }
+
+        init(from decoder: Decoder) throws {
+            let values = try decoder.container(keyedBy: CodingKeys.self)
+            id_token = try values.decodeIfPresent(String.self, forKey: .id_token)
+            refresh_token = try values.decodeIfPresent(String.self, forKey: .refresh_token)
+            access_token = try values.decode(String.self, forKey: .access_token)
+            if let parts = try? values.decode([String].self, forKey: .scope) {
+                guard parts.allSatisfy({ !$0.contains(where: { $0.isWhitespace }) }) else { throw PlanError.missing }
+                scope = parts.joined(separator: " ")
+            } else {
+                scope = try values.decodeIfPresent(String.self, forKey: .scope)
+            }
+            if let seconds = try? values.decode(TimeInterval.self, forKey: .expires_in) {
+                expires_in = seconds
+            } else {
+                let raw = try values.decode(String.self, forKey: .expires_in)
+                guard let seconds = TimeInterval(raw), seconds.isFinite else {
+                    throw DecodingError.dataCorruptedError(forKey: .expires_in, in: values, debugDescription: "Invalid lifetime")
+                }
+                expires_in = seconds
+            }
+        }
         func tokens(previous: PlanTokens? = nil) throws -> PlanTokens {
             let grants = scope ?? previous?.scope ?? ""
             guard !access_token.isEmpty, expires_in > 0, grants.split(separator: " ").contains(Substring(PlanAPI.permission))
@@ -107,7 +131,7 @@ enum PlanAPI {
 
     private static func exchange(_ form: [String:String]) async throws -> Exchange {
         let data = try await request(issuer + "/api/accounts/oauth/token", form: form)
-        return try JSONDecoder().decode(Exchange.self, from: data)
+        return try PlanError.decode(Exchange.self, from: data, stage: "exchange")
     }
 
     static func connect(attempt: PlanAttempt, grant: [String: String]) async throws -> PlanAccount {
@@ -144,7 +168,8 @@ enum PlanAPI {
         guard let file = Bundle.main.url(forResource: "recommendation_models", withExtension: "json")
         else { throw PlanError("Model configuration missing.") }
         let data = try await request(resource + "/models", token: token)
-        return try PlanModel.available(data, presets: Data(contentsOf: file))
+        do { return try PlanModel.available(data, presets: Data(contentsOf: file)) }
+        catch is DecodingError { throw PlanError("Signed in, but couldn’t read the ChatGPT model list. Refresh models in settings.") }
     }
 
     static func body(model: PlanModel, input: String) throws -> Data {

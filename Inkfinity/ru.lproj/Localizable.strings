@@ -87,6 +87,8 @@
 "Recent requests" = "Последние запросы";
 "Ratings" = "Оценки";
 "Couldn’t verify ChatGPT sign-in. Please sign in again." = "Не удалось подтвердить вход в ChatGPT. Войдите ещё раз.";
+"Couldn’t read the ChatGPT sign-in response." = "Не удалось прочитать ответ при входе в ChatGPT.";
+"Signed in, but couldn’t read the ChatGPT model list. Refresh models in settings." = "Вход выполнен, но не удалось прочитать список моделей ChatGPT. Обновите его в настройках.";
 "Sign in and allow ChatGPT plan usage to continue." = "Войдите и разрешите использовать подписку ChatGPT.";
 "Couldn’t access the iPhone Keychain." = "Нет доступа к связке ключей iPhone.";
 "ChatGPT didn’t return a complete response. Your previous results are unchanged." = "ChatGPT не завершил ответ. Предыдущие результаты сохранены.";
