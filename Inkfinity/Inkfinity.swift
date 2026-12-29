@@ -22,6 +22,7 @@ struct Root: View {
     var body: some View {
         TabView {
             Tab("Home", systemImage: "house") { NavigationStack { Home() } }
+            Tab("Picks", systemImage: "sparkles") { NavigationStack { PicksView() } }
             Tab("Library", systemImage: "books.vertical") { NavigationStack { CollectionView() } }
             Tab("Search", systemImage: "magnifyingglass", role: .search) { NavigationStack { SearchView() } }
         }
