@@ -152,24 +152,28 @@ final class PlanCallback {
         listener = endpoint
         complete = completion
         endpoint.stateUpdateHandler = { [weak self] state in
-            guard let self, let active = self.listener else { return }
-            switch state {
-            case .ready:
-                guard let port = active.port, self.attempt == nil else { return }
-                do {
-                    let attempt = try PlanAttempt(port: port.rawValue, host: host, prior: prior)
-                    self.attempt = attempt
-                    present(PlanBrowser(url: attempt.authorization))
-                } catch { self.finish(.failure(error)) }
-            case .failed: self.finish(.failure(PlanError("Couldn’t start the local sign-in callback.")))
-            default: break
+            MainActor.assumeIsolated {
+                guard let self, let active = self.listener else { return }
+                switch state {
+                case .ready:
+                    guard let port = active.port, self.attempt == nil else { return }
+                    do {
+                        let attempt = try PlanAttempt(port: port.rawValue, host: host, prior: prior)
+                        self.attempt = attempt
+                        present(PlanBrowser(url: attempt.authorization))
+                    } catch { self.finish(.failure(error)) }
+                case .failed: self.finish(.failure(PlanError("Couldn’t start the local sign-in callback.")))
+                default: break
+                }
             }
         }
         endpoint.newConnectionHandler = { [weak self] connection in
-            guard let self, self.listener != nil, self.connections.count < 8 else { connection.cancel(); return }
-            self.connections.append(connection)
-            connection.start(queue: .main)
-            self.receive(connection, Data())
+            MainActor.assumeIsolated {
+                guard let self, self.listener != nil, self.connections.count < 8 else { connection.cancel(); return }
+                self.connections.append(connection)
+                connection.start(queue: .main)
+                self.receive(connection, Data())
+            }
         }
         endpoint.start(queue: .main)
         timeout = Task { [weak self] in
@@ -180,24 +184,28 @@ final class PlanCallback {
 
     private func receive(_ connection: NWConnection, _ prefix: Data) {
         connection.receive(minimumIncompleteLength: 1, maximumLength: 8192) { [weak self] bytes, _, ended, error in
-            guard let self, let attempt = self.attempt, let bytes, error == nil else { connection.cancel(); return }
-            let data = prefix + bytes
-            let request = String(decoding: data, as: UTF8.self)
-            guard request.contains("\r\n\r\n") else {
-                if !ended && data.count < 16384 { self.receive(connection, data) } else { connection.cancel() }
-                return
+            MainActor.assumeIsolated {
+                guard let self, let attempt = self.attempt, let bytes, error == nil else { connection.cancel(); return }
+                let data = prefix + bytes
+                let request = String(decoding: data, as: UTF8.self)
+                guard request.contains("\r\n\r\n") else {
+                    if !ended && data.count < 16384 { self.receive(connection, data) } else { connection.cancel() }
+                    return
+                }
+                let parts = request.prefix { $0 != "\r\n" }.split(separator: " ")
+                guard parts.count == 3, parts[0] == "GET", parts[1].hasPrefix("/auth/callback?") else {
+                    connection.cancel()
+                    self.connections.removeAll { $0 === connection }
+                    return
+                }
+                let result = Result { (attempt, try attempt.grant(String(parts[1]))) }
+                let reply = "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nCache-Control: no-store\r\nConnection: close\r\n\r\nReturn to Inkfinity."
+                connection.send(content: Data(reply.utf8), completion: .contentProcessed { [weak self] _ in
+                    MainActor.assumeIsolated {
+                        self?.finish(result)
+                    }
+                })
             }
-            let parts = request.prefix { $0 != "\r\n" }.split(separator: " ")
-            guard parts.count == 3, parts[0] == "GET", parts[1].hasPrefix("/auth/callback?") else {
-                connection.cancel()
-                self.connections.removeAll { $0 === connection }
-                return
-            }
-            let result = Result { (attempt, try attempt.grant(String(parts[1]))) }
-            let reply = "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nCache-Control: no-store\r\nConnection: close\r\n\r\nReturn to Inkfinity."
-            connection.send(content: Data(reply.utf8), completion: .contentProcessed { [weak self] _ in
-                self?.finish(result)
-            })
         }
     }
 
