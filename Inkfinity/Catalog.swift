@@ -98,7 +98,7 @@ enum Catalog {
         }
     }
 
-    static func chapters(_ book: Series, language: String) async throws -> [Chapter] {
+    static func chapters(_ book: Series, language: String, firstBatchOnly: Bool = false) async throws -> [Chapter] {
         if let link = book.link, let source = SourcePage(link) { return try await source.chapters() }
         var results: [Chapter] = []
         var offset = 0
@@ -117,7 +117,7 @@ enum Catalog {
                                        count: a.pages))
             }
             offset += feed.data.count
-            if feed.data.isEmpty || offset >= feed.total { break }
+            if feed.data.isEmpty || offset >= feed.total || (firstBatchOnly && !results.isEmpty) { break }
             try await Task.sleep(for: .milliseconds(260))
         } while offset < 10000
         return results

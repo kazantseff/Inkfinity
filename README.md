@@ -4,11 +4,19 @@ An iPhone reader built in SwiftUI for iOS 26 and later. Native Liquid Glass cont
 
 ## Reading
 
-Search MangaDex in Russian or English. The bundled discovery shelf is a snapshot of Russian-language releases. Open a title to fetch its current chapter list. A search result may have no accessible chapters. The reader credits translation groups alongside each chapter. Files saved with the download control are available under Library → Downloads.
+Search MangaDex in Russian or English. The bundled discovery shelf is a snapshot of Russian-language releases. Open a title to fetch its current chapter list. A search result may have no accessible chapters. The reader credits translation groups alongside each chapter. Files saved with the download control are available under Library â†’ Downloads.
 
 Paste a public MangaBuff or MangaPoisk title or chapter URL in Search to open that edition. These integrations only read publicly linked pages. Some title pages list a subset of chapters. Use a direct chapter URL for missing entries. Site changes can affect compatibility. Additional services open in your browser.
 
-Inkfinity is independent of the listed services. Read only material you are entitled to access. The app has no ads, subscription or account. It requests remote covers, catalog records and chapters from the relevant services. Reading history stays on the device. MangaDex image requests report delivery statistics as described in the [MangaDex API documentation](https://api.mangadex.org/docs/04-chapter/retrieving-chapter/). Credit goes to [MangaDex](https://mangadex.org/) and the groups listed in the reader. Group leads can request removal through a repository issue with the series, chapter and group details.
+Inkfinity is independent of the listed services. Read only material you are entitled to access. Reading requires no Inkfinity account. It requests remote covers, catalog records and chapters from the relevant services. Reading history stays on the device unless you opt to include it in a ChatGPT request. MangaDex image requests report delivery statistics as described in the [MangaDex API documentation](https://api.mangadex.org/docs/04-chapter/retrieving-chapter/). Credit goes to [MangaDex](https://mangadex.org/) and the groups listed in the reader. Group leads can request removal through a repository issue with the series, chapter and group details.
+
+## ChatGPT recommendations
+
+Open **Picks** and choose **Continue with ChatGPT** to authorize [ChatGPT plan usage](https://developers.openai.com/siwc/token-sharing-open-source). This is optional and uses your allowance or credits. Sign-in runs in Safari with a temporary loopback callback. Credentials stay in the iPhone Keychain. Use the gear to refresh available models or sign out.
+
+Choose a category and describe what you want. **Preview data for ChatGPT** shows the prompt, language, taste notes, votes, recent prompts and discussion that will go to OpenAI. Sharing up to 80 recent titles with genres and chapter numbers and 100 saved titles is off by default. Page images, paths, source URLs and download records are excluded. The profile, votes and five recent successful lists are local to the app and shared across sign-ins. Follow-up discussion is temporary.
+
+Inkfinity searches MangaDex for suggested names and checks for hosted chapters in your selected language. Only confirmed new matches appear, so there may be fewer than five. Availability can change. Open a cover to read, bookmark to save to Library, vote to adjust later recommendations or ask about a numbered result. No automatic repeat generation occurs.
 
 ## Installing a release
 

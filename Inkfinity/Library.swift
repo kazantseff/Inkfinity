@@ -71,6 +71,7 @@ struct LibraryData: Codable {
     var marks: [String: ReadingMark] = [:]
     var downloaded: [Download] = []
     var language = "ru"
+    var picks: PickProfile?
     var history: [Series] { marks.values.sorted { $0.date > $1.date }.map(\.book) }
 
     mutating func removeBundledTitles() {
